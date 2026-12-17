@@ -19,6 +19,8 @@ export interface CascadedVoiceConfig {
   cloudAsrModel: string;
   llmOverride: CascadedLlmOverride | null;
   ttsSource: CascadedTtsSource;
+  /** BCP-47 language for system TTS (e.g. "nl-NL"); empty follows conversation language. */
+  ttsLanguage: string;
   ttsVoiceId: string;
   ttsCustomBaseUrl: string;
   ttsCustomApiKey: string;
@@ -35,6 +37,7 @@ export interface CascadedVoiceConfigurationSnapshot {
   cloudAsrModel: string;
   llmOverride: CascadedLlmOverride | null;
   ttsSource: CascadedTtsSource;
+  ttsLanguage: string;
   ttsVoiceId: string;
   ttsCustomBaseUrl: string;
   hasTtsCustomApiKey: boolean;
@@ -72,6 +75,7 @@ function defaultCascadedConfig(): CascadedVoiceConfig {
     cloudAsrModel: "",
     llmOverride: null,
     ttsSource: "auto",
+    ttsLanguage: "",
     ttsVoiceId: "",
     ttsCustomBaseUrl: "",
     ttsCustomApiKey: "",
@@ -126,6 +130,16 @@ function validateOptionalLine(raw: unknown, fieldName: string, maxLen = 256): st
   return trimmed;
 }
 
+const TTS_LANGUAGE_PATTERN = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+export function isValidTtsLanguage(value: string): boolean {
+  return value === "" || TTS_LANGUAGE_PATTERN.test(value);
+}
+function validateTtsLanguage(raw: unknown): string {
+  const value = validateOptionalLine(raw, "ttsLanguage", 35);
+  if (!isValidTtsLanguage(value)) throw new Error(`Invalid ttsLanguage: ${value}`);
+  return value;
+}
+
 function normalizePersistedCascadedConfig(raw: unknown): CascadedVoiceConfig {
   const defaults = defaultCascadedConfig();
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return defaults;
@@ -144,6 +158,7 @@ function normalizePersistedCascadedConfig(raw: unknown): CascadedVoiceConfig {
     cloudAsrModel: trimString(r.cloudAsrModel),
     llmOverride,
     ttsSource: VALID_TTS_SOURCES.has(r.ttsSource as CascadedTtsSource) ? (r.ttsSource as CascadedTtsSource) : defaults.ttsSource,
+    ttsLanguage: isValidTtsLanguage(trimString(r.ttsLanguage)) ? trimString(r.ttsLanguage) : defaults.ttsLanguage,
     ttsVoiceId: trimString(r.ttsVoiceId),
     ttsCustomBaseUrl: trimString(r.ttsCustomBaseUrl),
     ttsCustomApiKey: trimString(r.ttsCustomApiKey),
@@ -271,6 +286,7 @@ export class VoiceCredentialStore {
       cloudAsrModel: this.cascadedState.cloudAsrModel,
       llmOverride: this.cascadedState.llmOverride ? { ...this.cascadedState.llmOverride } : null,
       ttsSource: this.cascadedState.ttsSource,
+      ttsLanguage: this.cascadedState.ttsLanguage,
       ttsVoiceId: this.cascadedState.ttsVoiceId,
       ttsCustomBaseUrl: this.cascadedState.ttsCustomBaseUrl,
       hasTtsCustomApiKey: Boolean(this.cascadedState.ttsCustomApiKey),
@@ -373,6 +389,7 @@ export class VoiceCredentialStore {
       }
     }
     if (patch.ttsSource !== undefined) next.ttsSource = validateEnum(VALID_TTS_SOURCES, patch.ttsSource, "ttsSource");
+    if (patch.ttsLanguage !== undefined) next.ttsLanguage = validateTtsLanguage(patch.ttsLanguage);
     if (patch.ttsVoiceId !== undefined) next.ttsVoiceId = validateOptionalLine(patch.ttsVoiceId, "ttsVoiceId");
     if (patch.ttsCustomBaseUrl !== undefined) next.ttsCustomBaseUrl = validateOptionalUrl(patch.ttsCustomBaseUrl, "ttsCustomBaseUrl");
     if (patch.ttsCustomApiKey !== undefined) next.ttsCustomApiKey = validateOptionalSecret(patch.ttsCustomApiKey, "ttsCustomApiKey");

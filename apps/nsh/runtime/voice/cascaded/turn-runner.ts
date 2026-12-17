@@ -26,7 +26,7 @@ import {
   startCascadedTtsTrace,
   type CascadedTtsTraceTracker,
 } from "./trace.js";
-import { TtsBackend, TtsSynthesisQueue, type ResolvedTtsTarget } from "./tts.js";
+import { resolveTtsLanguage, TtsBackend, TtsSynthesisQueue, type ResolvedTtsTarget } from "./tts.js";
 
 export interface CascadedVoiceSessionOptions {
   readonly purpose?: "conversation" | "preview";
@@ -189,7 +189,7 @@ function createTurnTtsQueue(
   target: ResolvedTtsTarget,
 ): TtsSynthesisQueue {
   const queue = new TtsSynthesisQueue(host.tts, target, {
-    lang: host.getLanguage(),
+    lang: resolveTtsLanguage(host.getConfig(), host.getLanguage()),
     signal: turn.controller.signal,
     onChunkPcm: (chunkId, subIndex, pcm24k) => {
       if (host.isDisposed() || host.getActiveTurn() !== turn || turn.controller.signal.aborted) return;

@@ -13,8 +13,8 @@ export const MUSTI_LOCAL_NL_CONFIG = {
   asr: { engine: "whisper", language: "nl", model: "ggml-small-q5_1" },
   /** Target local LLM: small GGUF via llama.cpp. Not bundled. */
   llm: { engine: "llama.cpp", model: "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf", contextTokens: 4096 },
-  /** Target local TTS: Piper Dutch voice. Not bundled. */
-  tts: { engine: "piper", voice: "nl_NL-mls-medium" },
+  /** Interim local TTS: Android system voice nl-NL (free, on-device). Target: Piper. */
+  tts: { engine: "system", language: "nl-NL", targetEngine: "piper", targetVoice: "nl_NL-mls-medium" },
 } as const;
 
 /** System-prompt persona for the future local Dutch Musti voice turn. */

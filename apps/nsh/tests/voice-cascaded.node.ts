@@ -111,7 +111,7 @@ function setupCascadedVault(ttsBaseUrl: string, llmBaseUrl: string, modelId = "g
     voice: JSON.stringify({
       providerId: "cascaded",
       cascaded: {
-        asrMode: "local", ttsSource: "custom", ttsCustomBaseUrl: ttsBaseUrl, ttsCustomApiKey: "sk-tts-secret",
+        asrMode: "local", ttsSource: "custom", ttsLanguage: "", ttsCustomBaseUrl: ttsBaseUrl, ttsCustomApiKey: "sk-tts-secret",
         ttsCustomModel: "tts-1", pausePreset: "balanced", streamingSubtitleEnabled: true,
       },
     }),

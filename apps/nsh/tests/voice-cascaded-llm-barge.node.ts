@@ -170,7 +170,7 @@ test("AsrBackend.prewarmLocal invokes prewarmLocalAsr only in local mode", () =>
       cloudAsrApiKey: "",
       cloudAsrModel: "",
       llmOverride: null,
-      ttsSource: "system",
+      ttsSource: "system", ttsLanguage: "",
       ttsVoiceId: "",
       ttsCustomBaseUrl: "",
       ttsCustomApiKey: "",

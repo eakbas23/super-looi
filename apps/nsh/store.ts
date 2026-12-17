@@ -196,6 +196,7 @@ const DEFAULT_CASCADED_CONFIG_SNAPSHOT: CascadedVoiceConfigurationSnapshot = {
   cloudAsrModel: "",
   llmOverride: null,
   ttsSource: "auto",
+  ttsLanguage: "",
   ttsVoiceId: "",
   ttsCustomBaseUrl: "",
   hasTtsCustomApiKey: false,
@@ -3107,6 +3108,7 @@ export function createAppStore() {
         ...(patch.asrMode !== undefined ? { asrMode: patch.asrMode } : {}),
         ...(patch.llmOverride !== undefined ? { llmOverride: patch.llmOverride } : {}),
         ...(patch.ttsSource !== undefined ? { ttsSource: patch.ttsSource } : {}),
+        ...(patch.ttsLanguage !== undefined ? { ttsLanguage: patch.ttsLanguage } : {}),
         ...(patch.pausePreset !== undefined ? { pausePreset: patch.pausePreset } : {}),
         ...(patch.streamingSubtitleEnabled !== undefined
           ? { streamingSubtitleEnabled: patch.streamingSubtitleEnabled }

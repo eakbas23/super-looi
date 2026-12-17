@@ -31,7 +31,7 @@ function setupVault(ttsBaseUrl: string, llmBaseUrl: string): Vault {
     voice: JSON.stringify({
       providerId: "cascaded", apiKeys: { openai: "sk-oai-eval" },
       cascaded: {
-        asrMode: "local", ttsSource: "custom", ttsCustomBaseUrl: ttsBaseUrl, ttsCustomApiKey: "sk-tts-eval",
+        asrMode: "local", ttsSource: "custom", ttsLanguage: "", ttsCustomBaseUrl: ttsBaseUrl, ttsCustomApiKey: "sk-tts-eval",
         ttsCustomModel: "tts-1", pausePreset: "fast", streamingSubtitleEnabled: true,
       },
     }),

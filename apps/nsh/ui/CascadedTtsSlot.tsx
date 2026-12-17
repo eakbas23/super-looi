@@ -235,6 +235,17 @@ export function CascadedTtsSlot(props: {
       </If>
       <If when={effectiveTtsChannel() === "system"}>
         <Text class="text-muted-foreground text-xs">{t("cascadedTtsSystemHint")}</Text>
+        <View class="flex-row items-center justify-between gap-2">
+          <Text class="text-muted-foreground text-xs flex-1 min-w-0">
+            {cfg().ttsLanguage === "nl-NL" ? "Musti Nederlands (nl-NL) actief" : "Musti Nederlands (nl-NL)"}
+          </Text>
+          <ActionButton
+            label={cfg().ttsLanguage === "nl-NL" ? "Uitzetten" : "Inschakelen"}
+            testID="cascaded-tts-musti-nl"
+            compact={true}
+            onPress={() => props.onPatch(cfg().ttsLanguage === "nl-NL" ? { ttsLanguage: "" } : { ttsSource: "system", ttsLanguage: "nl-NL" })}
+          />
+        </View>
       </If>
       <If when={cfg().ttsSource === "mimo" && !hasMimoKey()}>
         <View class="flex-row items-center justify-between gap-2">

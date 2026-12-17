@@ -27,6 +27,11 @@ export { createTrailingSilencePcm24k, parseWavToPcm24k, resamplePcm16LeMono, SHO
 export type TtsStage = "tts.mimo" | "tts.minimax" | "tts.openai" | "tts.custom" | "tts.system";
 export type ResolvedTtsChannel = "mimo" | "minimax" | "openai" | "custom" | "system";
 
+/** Explicit TTS language (e.g. Musti "nl-NL") wins over conversation language; never silently remaps to zh/en. */
+export function resolveTtsLanguage(config: Pick<CascadedVoiceConfig, "ttsLanguage">, conversationLanguage: string): string {
+  return config.ttsLanguage.trim() || conversationLanguage;
+}
+
 export interface TtsBackendOptions {
   readonly audio: VoiceAudioPort;
   readonly vault: Vault;

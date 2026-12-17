@@ -1,10 +1,29 @@
-# Musti lokaal Nederlands op Super-LOOI (voorbereiding, v0.2.12)
+# Musti lokaal Nederlands op Super-LOOI (v0.2.12, fase 0/1 geslaagd, fase 2 gestart)
 
 Doel van Emre: volledig gratis, lokaal op een Poco F5, Nederlands praten
 (Whisper + klein lokaal model zoals Qwen2.5-1.5B + Piper `nl_NL`), met de
 LOOI-dock via Bluetooth. Dit document is een eerlijke inventarisatie van de
 codebase op branch `musti-local-nl`. **Er werkt nog geen lokaal Nederlands
 model**; dit is het bouwplan met exacte integratiepunten.
+
+## Status (2026-12-17)
+
+- **Fase 0/1 geslaagd**: Emre heeft de dock via Super-LOOI op de Poco F5
+  laten bewegen (Bluetooth, geen API-key). Let op: eerst de dock in Android
+  Bluetooth-instellingen ontkoppelen, daarna verbinden via Super-LOOI's
+  eigen "Nearby docks"-scan. Android system-TTS Nederlands is op zijn Poco
+  bevestigd werkend.
+- **Fase 2 (deze stap)**: `ttsLanguage` in `CascadedVoiceConfig`
+  (leeg = gesprekstaal). In de UI staat bij System TTS een knop
+  "Musti Nederlands (nl-NL)" die `ttsSource: "system"` +
+  `ttsLanguage: "nl-NL"` zet. De cascaded turn geeft die taal expliciet door
+  aan `speakSystemTts` (`resolveTtsLanguage` in `cascaded/tts.ts`), dus
+  nl-NL wordt nooit stilzwijgend als zh-CN/en-US behandeld. Voice-preview
+  spreekt dan een Nederlandse Musti-zin. **Niet** in deze stap: Whisper,
+  Qwen, Piper, Nederlandse ASR/UI, wake-ack NL. Chat/LLM vereist nog steeds
+  een model; alleen de stem-uitvoer is nu lokaal Nederlands.
+- Fork bestaat inmiddels: `eakbas23/super-looi`, branch `musti-local-nl`
+  is gepusht (commit dd40cc8); nieuwe commits pusht de hoofdagent.
 
 ## Wat hergebruikt kan worden (bestaat al)
 
@@ -115,11 +134,11 @@ model**; dit is het bouwplan met exacte integratiepunten.
 
 ## Gefaseerd bouwplan met testbare mijlpalen
 
-0. **Docktest (geen code)**: officiële APK v0.2.12 op de Poco F5, dock via
-   Bluetooth draaien/kantelen/licht. Klaar als: beweging werkt zonder account.
-1. **Nederlands spreken zonder cloud**: cascaded voice met system-TTS
-   `nl-NL` + bestaande lokale ASR alleen als test; of tekst-in → NL-stem-uit.
-   Klaar als: een Nederlandse zin wordt hoorbaar correct uitgesproken.
+0. **Docktest (geen code)** — ✅ geslaagd 2026-12-17: beweging werkt zonder account.
+1. **Nederlands spreken zonder cloud** — code klaar (`ttsLanguage: "nl-NL"` +
+   system-TTS + NL-previewzin); klaar als Emre in een nieuwe APK-build de
+   previewzin Nederlands hoort. Daarvoor is een APK-bouw nodig; de officiële
+   v0.2.12-APK bevat deze wijziging nog niet.
 2. **Whisper NL**: manifest + native backend; test met opgenomen NL-zinnen,
    meet latency op de Poco F5. Klaar als: transcript klopt grotendeels en
    binnen ~2–3 s na einde zin beschikbaar is.
@@ -134,22 +153,10 @@ model**; dit is het bouwplan met exacte integratiepunten.
 
 ## Wat nog onzeker is
 
-- RAM-variant van Emre's Poco F5 (8 vs 12 GB) en of er een Nederlandse
-  system-TTS-stem op staat.
-- Of de dock van Emre met de APK netjes koppelt (fase 0 moet dat bewijzen).
+- RAM-variant van Emre's Poco F5 (8 vs 12 GB). Nederlandse system-TTS-stem
+  staat erop en werkt (bevestigd 2026-12-17), wel robotachtig.
 - Licenties/groottes van gekozen modelbestanden (Whisper ggml, Qwen2.5
   GGUF, Piper nl_NL-stem) moeten vóór bundelen/download-manifest worden
   geverifieerd, inclusief sha256 van de exacte bestanden.
 - Kwaliteit/snelheid van Qwen2.5-1.5B in het Nederlands op dit toestel;
   mogelijk is 3B (bij 12 GB) of juist 0.5B (bij warmte) beter.
-- Fork/push naar GitHub van Emre is nog niet mogelijk (zie hieronder);
-  dit werk staat alleen lokaal op branch `musti-local-nl`.
-
-## Fork/push mogelijk maken (voor Emre)
-
-De fork naar `eakbas23` faalde met `403 Resource not accessible by integration`.
-Dat betekent dat de Muse GitHub App geen fork-rechten heeft op dat account.
-Opties: (1) zelf op github.com `GrinZero/super-looi` forken naar `eakbas23`
-en daarna in de GitHub App-installatie die repo selecteren, of (2) de
-App-installatie uitbreiden met de fork zodra die bestaat. Daarna kan deze
-branch alsnog gepusht worden; tot dan niets pushen.
