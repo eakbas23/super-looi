@@ -299,12 +299,12 @@ mod imp {
         (cores / 2).clamp(2, 4) as i32
     }
 
-    /// Whisper base int8 via sherpa-onnx, language forced to Dutch ("nl").
+    /// Whisper small int8 via sherpa-onnx, language forced to Dutch ("nl").
     pub fn load_whisper(dir: &Path) -> Result<Box<dyn SenseVoiceBackend>, String> {
         let (encoder, decoder, tokens) = (
-            c_path(&dir.join("base-encoder.int8.onnx"))?,
-            c_path(&dir.join("base-decoder.int8.onnx"))?,
-            c_path(&dir.join("base-tokens.txt"))?,
+            c_path(&dir.join("small-encoder.int8.onnx"))?,
+            c_path(&dir.join("small-decoder.int8.onnx"))?,
+            c_path(&dir.join("small-tokens.txt"))?,
         );
         let mut cfg: OfflineRecognizerConfig = unsafe { std::mem::zeroed() };
         cfg.feat_config = FeatureConfig { sample_rate: 16000, feature_dim: 80 };
@@ -323,14 +323,14 @@ mod imp {
         cfg.decoding_method = c"greedy_search".as_ptr();
         let recognizer = unsafe { SherpaOnnxCreateOfflineRecognizer(&cfg) };
         if recognizer.is_null() {
-            return Err(asr_error("ERR_INIT_FAILED", "Failed to load Whisper base INT8 (nl)"));
+            return Err(asr_error("ERR_INIT_FAILED", "Failed to load Whisper small INT8 (nl)"));
         }
         Ok(Box::new(SherpaSenseVoice { recognizer }))
     }
 
     pub fn load_sensevoice(dir: &Path) -> Result<Box<dyn SenseVoiceBackend>, String> {
         // Model dir decides the engine: Whisper files present -> Whisper NL.
-        if dir.join("base-encoder.int8.onnx").is_file() {
+        if dir.join("small-encoder.int8.onnx").is_file() {
             return load_whisper(dir);
         }
         let (model, tokens) = (

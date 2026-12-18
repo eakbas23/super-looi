@@ -24,11 +24,15 @@ model**; dit is het bouwplan met exacte integratiepunten.
   een model; alleen de stem-uitvoer is nu lokaal Nederlands.
 - **Fase 2 geslaagd** (2026-12-18): Emre hoorde de Nederlandse previewzin
   op de Poco op de dock, via system-TTS, zonder API-key.
-- **Fase 3 (deze stap)**: Whisper base int8 (multilingual, taal vast `nl`)
+- **Fase 3 (deze stap)**: Whisper small int8 (multilingual, taal vast `nl`)
   via bestaande sherpa-onnx FFI. Config `localAsrEngine: "whisper-nl"`,
-  manifest-id `whisper` (160.609.290 bytes, bestanden gepind op
-  csukuangfj/sherpa-onnx-whisper-base commit bb53ee2 + sha256; OpenAI
-  Whisper upstream-licentie MIT). UI-knop "Musti Nederlands herkenning
+  manifest-id `whisper` (375.485.327 bytes, bestanden gepind op
+  csukuangfj/sherpa-onnx-whisper-small commit 8f3c18b + sha256; OpenAI
+  Whisper upstream-licentie MIT). Eerst base int8 getest op de Poco
+  (2026-12-18): kern herkend, namen/samengestelde woorden gemist, daarom
+  op Emre's verzoek naar small (opslag geen probleem). Bestandsnamen
+  verschillen van base, dus een oude base-installatie telt niet als Ready
+  en small downloadt opnieuw. UI-knop "Musti Nederlands herkenning
   (Whisper)" + downloadkaart; transcript verschijnt als userTranscript-
   ondertitel vóór de LLM-turn, dus los testbaar zonder brein. Nog geen
   Qwen/Piper; chat vereist nog een model.

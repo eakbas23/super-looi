@@ -89,11 +89,11 @@ test("Musti NL ASR: whisper manifest is pinned, sized and hashed", () => {
   assert.equal(m.totalBytes, m.files.reduce((s, f) => s + f.bytes, 0));
   for (const f of m.files) {
     assert.match(f.sha256, /^[0-9a-f]{64}$/);
-    assert.ok(f.url.includes("bb53ee204431c90d314c1cc08d28d23e5b7927cc"), f.url);
+    assert.ok(f.url.includes("8f3c18b358db4d1f2fc1eae49d75cd20989e4309"), f.url);
     assert.ok(f.bytes > 0);
   }
   assert.deepEqual(
     m.files.map((f) => f.filename),
-    ["base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt"],
+    ["small-encoder.int8.onnx", "small-decoder.int8.onnx", "small-tokens.txt"],
   );
 });
