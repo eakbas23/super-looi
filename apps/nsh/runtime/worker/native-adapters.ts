@@ -185,6 +185,8 @@ export function createWorkerVoiceAudio(): VoiceAudioPort {
     speakSystemTts: (utteranceId: string, text: string, lang: string) =>
       callSync<void>("audio", "speakSystemTts", { utteranceId, text, lang }),
     stopSystemTts: () => callSync<void>("audio", "stopSystemTts"),
+    synthesizePiper: (request: { modelDir: string; sentences: number[][] }) =>
+      callAsync<{ pcmBase64: string; sampleRate: number }>("audio", "synthesizePiper", { ...request }),
     startLocalLlm: (request: { modelPath: string; prompt: string; maxTokens: number; nCtx: number; nThreads: number }) =>
       callSync<void>("audio", "startLocalLlm", { ...request }),
     pollLocalLlm: () =>

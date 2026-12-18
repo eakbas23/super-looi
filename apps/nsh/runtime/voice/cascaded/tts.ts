@@ -15,6 +15,7 @@ import type { CascadedVoiceConfig, VoiceCredentialStore } from "../credentials.j
 import { composeTimeoutSignal, type ComposedTimeoutSignal } from "../timeout.js";
 import type { VoiceAudioPort } from "../types.js";
 import { CascadedStageError, isAbortError } from "./asr.js";
+import { phonemizeDutch } from "./dutch-g2p.js";
 
 const TTS_REQUEST_TIMEOUT_MS = 25_000;
 const TTS_BODY_TIMEOUT_MS = 25_000;
@@ -24,8 +25,8 @@ import { createTrailingSilencePcm24k, parseWavToPcm24k, resamplePcm16LeMono, SHO
 
 export { createTrailingSilencePcm24k, parseWavToPcm24k, resamplePcm16LeMono, SHORT_REPLY_MIN_MS, TtsSynthesisQueue };
 
-export type TtsStage = "tts.mimo" | "tts.minimax" | "tts.openai" | "tts.custom" | "tts.system";
-export type ResolvedTtsChannel = "mimo" | "minimax" | "openai" | "custom" | "system";
+export type TtsStage = "tts.mimo" | "tts.minimax" | "tts.openai" | "tts.custom" | "tts.system" | "tts.piper";
+export type ResolvedTtsChannel = "mimo" | "minimax" | "openai" | "custom" | "system" | "piper";
 
 /** Explicit TTS language (e.g. Musti "nl-NL") wins over conversation language; never silently remaps to zh/en. */
 export function resolveTtsLanguage(config: Pick<CascadedVoiceConfig, "ttsLanguage">, conversationLanguage: string): string {
@@ -37,6 +38,7 @@ export interface TtsBackendOptions {
   readonly vault: Vault;
   readonly credentials: VoiceCredentialStore;
   readonly config: () => CascadedVoiceConfig;
+  readonly cascadedModelsDir?: string;
   readonly fetch?: typeof globalThis.fetch;
   readonly redactSecrets?: (text: string) => string;
 }
@@ -144,6 +146,7 @@ interface CachedTtsTargetEntry {
   readonly rawModel: string;
   readonly rawVoice: string;
   readonly ttsSource: CascadedVoiceConfig["ttsSource"];
+  readonly localTtsEngine: CascadedVoiceConfig["localTtsEngine"];
   readonly ttsVoiceId: string;
   readonly ttsCustomBaseUrl: string;
   readonly ttsCustomApiKey: string;
@@ -188,6 +191,7 @@ export class TtsBackend {
       cached.rawModel === rawModel &&
       cached.rawVoice === rawVoice &&
       cached.ttsSource === cfg.ttsSource &&
+      cached.localTtsEngine === cfg.localTtsEngine &&
       cached.ttsVoiceId === cfg.ttsVoiceId &&
       cached.ttsCustomBaseUrl === cfg.ttsCustomBaseUrl &&
       cached.ttsCustomApiKey === cfg.ttsCustomApiKey &&
@@ -287,7 +291,28 @@ export class TtsBackend {
       voiceId,
     });
 
+    const buildPiper = (): ResolvedTtsTarget => ({
+      channel: "piper",
+      stage: "tts.piper",
+      // PCM playback: the turn must wait for the audio drain, unlike system
+      // TTS whose queue drain already waits for the spoken sentence.
+      canDuck: true,
+      baseUrl: "",
+      apiKey: "",
+      model: "nl_NL-alex-medium",
+      voiceId: "alex",
+    });
+
     let target: ResolvedTtsTarget;
+    if (cfg.localTtsEngine === "piper-nl") {
+      target = buildPiper();
+      this.cachedTarget = {
+        rawModel, rawVoice, ttsSource: cfg.ttsSource, localTtsEngine: cfg.localTtsEngine,
+        ttsVoiceId: cfg.ttsVoiceId, ttsCustomBaseUrl: cfg.ttsCustomBaseUrl,
+        ttsCustomApiKey: cfg.ttsCustomApiKey, ttsCustomModel: cfg.ttsCustomModel, target,
+      };
+      return target;
+    }
     switch (cfg.ttsSource) {
       case "mimo": target = buildMimo(); break;
       case "minimax": target = buildMiniMax(); break;
@@ -307,6 +332,7 @@ export class TtsBackend {
       rawModel,
       rawVoice,
       ttsSource: cfg.ttsSource,
+      localTtsEngine: cfg.localTtsEngine,
       ttsVoiceId: cfg.ttsVoiceId,
       ttsCustomBaseUrl: cfg.ttsCustomBaseUrl,
       ttsCustomApiKey: cfg.ttsCustomApiKey,
@@ -356,6 +382,7 @@ export class TtsBackend {
     if (options.signal.aborted) {
       throw new CascadedStageError(target.stage, "TTS aborted", { code: "ERR_TTS_ABORTED" });
     }
+    if (target.channel === "piper") return this.synthesizePiper(text, options);
     if (target.channel === "minimax") return this.synthesizeMiniMax(text, target, options);
     if (target.channel === "mimo") return this.synthesizeMiMo(text, target, options);
     if (target.channel === "openai" || target.channel === "custom") {
@@ -597,6 +624,66 @@ export class TtsBackend {
       }
     } finally {
       timeout.cleanup();
+    }
+  }
+
+  /**
+   * Local Piper voice (nl_NL-alex-medium via sherpa-onnx). Dutch text is
+   * phonemized in-app because sherpa-onnx v2 has no espeak frontend. Any
+   * failure (model not downloaded yet, native error, empty audio) falls back
+   * to system TTS so the voice never drops out.
+   */
+  private async synthesizePiper(
+    text: string,
+    options: {
+      readonly lang: string;
+      readonly signal: AbortSignal;
+      readonly onPcmChunk: (pcm24k: Uint8Array) => void;
+      readonly onSystemUtterance?: (utteranceId: string, text: string) => void;
+    },
+  ): Promise<void> {
+    try {
+      if (typeof this.options.audio.synthesizePiper !== "function") {
+        throw new CascadedStageError("tts.piper", "Native Piper TTS is unavailable on VoiceAudioPort", {
+          code: "ERR_PIPER_UNAVAILABLE",
+        });
+      }
+      const modelsDir = this.options.cascadedModelsDir?.trim();
+      if (!modelsDir) {
+        throw new CascadedStageError("tts.piper", "Cascaded models directory is not configured", {
+          code: "ERR_PIPER_UNCONFIGURED",
+        });
+      }
+      const sentences = phonemizeDutch(text);
+      if (sentences.length === 0) {
+        throw new CascadedStageError("tts.piper", "Nothing speakable after Dutch phonemization", {
+          code: "ERR_PIPER_EMPTY",
+        });
+      }
+      // Same callback as system TTS: the session echo guard treats Piper
+      // speech as assistant speech and suppresses its own echo.
+      options.onSystemUtterance?.(`piper_${++this.systemUtteranceSeq}`, text);
+      const result = await this.options.audio.synthesizePiper({
+        modelDir: `${modelsDir}/piper`,
+        sentences,
+      });
+      if (options.signal.aborted) {
+        throw new CascadedStageError("tts.piper", "Piper TTS aborted", { code: "ERR_TTS_ABORTED" });
+      }
+      const pcm = Buffer.from(result.pcmBase64, "base64");
+      if (pcm.byteLength === 0 || !(result.sampleRate > 0)) {
+        throw new CascadedStageError("tts.piper", "Piper returned empty audio", {
+          code: "ERR_PIPER_EMPTY_AUDIO",
+        });
+      }
+      const aligned = pcm.subarray(0, pcm.byteLength - (pcm.byteLength % 2));
+      options.onPcmChunk(resamplePcm16LeMono(new Uint8Array(aligned), result.sampleRate, 24_000));
+    } catch (error) {
+      if (options.signal.aborted || (error instanceof CascadedStageError && error.code === "ERR_TTS_ABORTED")) {
+        throw error;
+      }
+      // Voice must never drop out: speak the same sentence with system TTS.
+      await this.synthesizeSystem(text, options);
     }
   }
 

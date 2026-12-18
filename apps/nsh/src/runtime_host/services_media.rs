@@ -113,10 +113,47 @@ impl MediaServices {
                             })??;
                     Ok(json!(text))
                 }
+                "synthesizePiper" => {
+                    // TS phonemizes Dutch text itself (sherpa-onnx v2 has no
+                    // espeak frontend) and passes codepoints per sentence.
+                    let model_dir = audio
+                        .borrow()
+                        .resolve_piper_model_dir(&str_arg(&args, "modelDir")?)?;
+                    let sentences: Vec<Vec<i32>> = args["sentences"]
+                        .as_array()
+                        .map(|rows| {
+                            rows.iter()
+                                .map(|row| {
+                                    row.as_array()
+                                        .map(|cells| {
+                                            cells
+                                                .iter()
+                                                .filter_map(|c| c.as_i64().map(|v| v as i32))
+                                                .collect()
+                                        })
+                                        .unwrap_or_default()
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let result = tokio::task::spawn_blocking(move || {
+                        crate::audio::piper_tts::synthesize(&model_dir, &sentences)
+                    })
+                    .await
+                    .map_err(|_| {
+                        "tts.piper:ERR_THREAD_CANCELLED:Piper synthesis task cancelled"
+                            .to_owned()
+                    })??;
+                    Ok(json!({
+                        "pcmBase64": base64::engine::general_purpose::STANDARD.encode(&result.pcm16le),
+                        "sampleRate": result.sample_rate,
+                    }))
+                }
                 "releaseCascadedModelMemory" => {
                     let (gate, unloaded) = audio.borrow_mut().begin_release_cascaded_direct()?;
                     tokio::task::spawn_blocking(move || -> Result<(), String> {
                         crate::local_llm::global().release();
+                        crate::audio::piper_tts::release();
                         if let Some(thread) = gate {
                             thread
                                 .join()

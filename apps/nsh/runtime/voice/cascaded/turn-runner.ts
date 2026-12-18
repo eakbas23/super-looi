@@ -227,7 +227,7 @@ function createTurnTtsQueue(
 function createTurnSpeechChunker(host: TurnExecutionHost, target: ResolvedTtsTarget): SpeechChunker {
   // Local system TTS has no AEC render reference. Complete sentences plus the
   // session echo guard keep one spoken sentence from being cut by its own echo.
-  return host.getConfig().localLlmEngine === "qwen3b-nl" && target.channel === "system"
+  return host.getConfig().localLlmEngine === "qwen3b-nl" && (target.channel === "system" || target.channel === "piper")
     ? new SpeechChunker({ firstMinChars: 1, sentenceOnly: true })
     : new SpeechChunker();
 }

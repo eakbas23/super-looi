@@ -192,6 +192,8 @@ const TASK_APPROVAL_MODE_KEY = "task-approval-mode";
 const DEFAULT_CASCADED_CONFIG_SNAPSHOT: CascadedVoiceConfigurationSnapshot = {
   asrMode: "local",
   localAsrEngine: "sensevoice",
+  localLlmEngine: "none",
+  localTtsEngine: "none",
   cloudAsrBaseUrl: "",
   hasCloudAsrApiKey: false,
   cloudAsrModel: "",
@@ -3108,6 +3110,8 @@ export function createAppStore() {
         ...prev,
         ...(patch.asrMode !== undefined ? { asrMode: patch.asrMode } : {}),
         ...(patch.localAsrEngine !== undefined ? { localAsrEngine: patch.localAsrEngine } : {}),
+        ...(patch.localLlmEngine !== undefined ? { localLlmEngine: patch.localLlmEngine } : {}),
+        ...(patch.localTtsEngine !== undefined ? { localTtsEngine: patch.localTtsEngine } : {}),
         ...(patch.llmOverride !== undefined ? { llmOverride: patch.llmOverride } : {}),
         ...(patch.ttsSource !== undefined ? { ttsSource: patch.ttsSource } : {}),
         ...(patch.ttsLanguage !== undefined ? { ttsLanguage: patch.ttsLanguage } : {}),

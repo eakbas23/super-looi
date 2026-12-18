@@ -2183,6 +2183,7 @@ export class VoiceRuntime {
       zipformer: mergeCard("zipformer"),
       whisper: mergeCard("whisper"),
       qwen3b: mergeCard("qwen3b"),
+      piper: mergeCard("piper"),
     };
     this.cascadedModelsCache = next;
     for (const listener of this.modelSubscribers) {

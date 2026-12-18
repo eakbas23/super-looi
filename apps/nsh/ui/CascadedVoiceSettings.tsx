@@ -398,6 +398,36 @@ export function CascadedVoiceSettings(props: {
         />
       </If>
 
+      {/* Musti Piper voice (nl_NL-alex-medium via sherpa-onnx) */}
+      <View class="rounded-xl border border-border bg-background p-3 gap-2">
+        <View class="flex-row items-center justify-between gap-2">
+          <Text class="text-muted-foreground text-xs flex-1 min-w-0">
+            {cfg().localTtsEngine === "piper-nl" ? "Musti stem (Piper) actief" : "Musti stem (Piper)"}
+          </Text>
+          <ActionButton
+            label={cfg().localTtsEngine === "piper-nl" ? "Uitzetten" : "Inschakelen"}
+            testID="cascaded-tts-musti-piper"
+            compact={true}
+            onPress={() => void patchConfig(cfg().localTtsEngine === "piper-nl" ? { localTtsEngine: "none" } : { localTtsEngine: "piper-nl", ttsSource: "system", ttsLanguage: "nl-NL" })}
+          />
+        </View>
+        <Text class="text-muted-foreground text-xs">
+          Mooie lokale Nederlandse stem. Download ongeveer 64 MB. Zolang Piper niet klaar is, spreekt Musti met de telefoonstem.
+        </Text>
+      </View>
+      <If when={cfg().localTtsEngine === "piper-nl"}>
+        <CascadedModelCard
+          modelId="piper"
+          card={models()?.piper}
+          requiredForLocalAsr={false}
+          hasCloudAsrKey={cfg().hasCloudAsrApiKey}
+          busyAction={modelActionBusy() === "piper"}
+          onDownload={() => void runModelOp("piper", "download")}
+          onCancel={() => void runModelOp("piper", "cancel")}
+          onDelete={() => void runModelOp("piper", "delete")}
+        />
+      </If>
+
       {/* Slot 3: Voice Synthesis */}
       <CascadedTtsSlot store={props.store} onPatch={patchConfig} />
 

@@ -252,7 +252,7 @@ export class TtsSynthesisQueue {
 
   private pump(): void {
     if (this.aborted || this.settled) return;
-    const concurrencyLimit = this.target.canDuck ? MAX_PREFETCH_CONCURRENCY : 1;
+    const concurrencyLimit = this.target.canDuck && this.target.channel !== "piper" ? MAX_PREFETCH_CONCURRENCY : 1;
     while (this.inFlight < concurrencyLimit) {
       while (this.nextStartIndex < this.items.length && this.items[this.nextStartIndex]!.state !== "pending") {
         this.nextStartIndex++;

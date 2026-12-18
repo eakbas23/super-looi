@@ -73,6 +73,7 @@ export interface VoiceAudioPort {
   cancelLocalAsr?(utteranceId: string): void;
   takeLocalAsrMetrics?(): string;
   speakSystemTts?(utteranceId: string, text: string, lang: string): void;
+  synthesizePiper?(request: { modelDir: string; sentences: number[][] }): Promise<{ pcmBase64: string; sampleRate: number }>;
   startLocalLlm?(request: { modelPath: string; prompt: string; maxTokens: number; nCtx: number; nThreads: number }): void;
   pollLocalLlm?(): { pieces: string[]; done: boolean; error: string | null };
   cancelLocalLlm?(): void;

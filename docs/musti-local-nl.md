@@ -252,3 +252,26 @@ model**; dit is het bouwplan met exacte integratiepunten.
   geverifieerd, inclusief sha256 van de exacte bestanden.
 - Kwaliteit/snelheid van Qwen2.5-1.5B in het Nederlands op dit toestel;
   mogelijk is 3B (bij 12 GB) of juist 0.5B (bij warmte) beter.
+
+## Fase 5: Piper Nederlandse stem (2026-12-18)
+
+- Stem: **Piper `nl_NL-alex-medium`** (één Nederlandse mannenstem, 22050 Hz),
+  sherpa-onnx VITS-export `csukuangfj2/vits-piper-nl_NL-alex-medium`, gepind op
+  commit `4708fead3772babe4f345e5c0a6c12c9ce2f9bfa`. Dataset en rdh-finetune-basis
+  zijn beide **CC0** (zie MODEL_CARD in de download). In-app download via de
+  model-manager: 63.532.839 bytes (onnx + tokens.txt + MODEL_CARD), sha256 in
+  het manifest. Niets in de APK gebundeld.
+- sherpa-onnx v2 heeft geen espeak-frontend meer; de app fonemiseert Nederlands
+  zelf (`runtime/voice/cascaded/dutch-g2p.ts`, regelgebaseerde G2P naar IPA-
+  codepoints) en geeft die aan `SherpaOnnxOfflineTtsGenerateWithConfig`
+  (`src/audio/piper_tts.rs`). De espeak-ng-data uit het upstream-pakket wordt
+  daarom niet gedownload. Leenwoorden/namen kunnen afwijken; uitzonderingen
+  staan in de G2P-tabel.
+- Config `localTtsEngine: "piper-nl"`, UI-toggle "Musti stem (Piper)" +
+  downloadkaart. Piper-audio gaat via de PCM-route (22050 → 24000 Hz resample),
+  sentence-chunking blijft actief en de **half-duplex echo-guard blijft aan**:
+  de PCM-route zou een AEC-referentie kunnen geven, maar dat is op het toestel
+  nog niet bewezen, dus Musti onderdrukt zijn eigen echo zoals bij system-TTS.
+  Barge-in tijdens Musti's spraak blijft in deze modus uit.
+- Fallback: als Piper niet klaar is of faalt, spreekt dezelfde zin via
+  system-TTS (nl-NL), zodat de stem nooit wegvalt.

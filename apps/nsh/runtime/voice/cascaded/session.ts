@@ -97,7 +97,7 @@ export class CascadedVoiceSession implements VoiceSession {
     const homeChoices = options.home?.references.lastPresented();
     this.previousHomeChoices = homeChoices?.length ? `重连前最后一组家居候选数据，按当时的返回顺序排列。用户继续选择时可参考这些引用，后续工具返回的候选优先。\n${JSON.stringify(homeChoices)}` : "";
     this.asr = new AsrBackend({ audio: options.audio, config: () => this.config, fetch: options.fetch, redactSecrets: options.redactSecrets });
-    this.tts = new TtsBackend({ audio: options.audio, vault: options.vault, credentials: options.credentials, config: () => this.config, fetch: options.fetch, redactSecrets: options.redactSecrets });
+    this.tts = new TtsBackend({ audio: options.audio, vault: options.vault, credentials: options.credentials, config: () => this.config, cascadedModelsDir: options.cascadedModelsDir, fetch: options.fetch, redactSecrets: options.redactSecrets });
     this.bargeIn = new BargeInController({
       audio: options.audio, isDisposed: () => this.disposed,
       onFastInterrupt: (reason) => {
@@ -206,7 +206,7 @@ export class CascadedVoiceSession implements VoiceSession {
     }
     if (this.disposed) return;
     if (this.purpose === "preview") {
-      const sample = this.options.previewText?.trim() || (this.config.ttsLanguage === "nl-NL" ? "Hallo Emre, ik ben Musti. Ik spreek nu Nederlands via de stem van je telefoon." : this.conversationLanguage === "en-US" ? "Hi, I am LOOI. Let's start chatting." : "你好，我是 LOOI。我们可以开始聊天了。");
+      const sample = this.options.previewText?.trim() || (this.config.localTtsEngine === "piper-nl" ? "Hallo Emre, ik ben Musti. Ik spreek nu Nederlands met mijn Piper-stem." : this.config.ttsLanguage === "nl-NL" ? "Hallo Emre, ik ben Musti. Ik spreek nu Nederlands via de stem van je telefoon." : this.conversationLanguage === "en-US" ? "Hi, I am LOOI. Let's start chatting." : "你好，我是 LOOI。我们可以开始聊天了。");
       this.tick();
       void executeVerbatimTurn(this.turnHost(), sample);
       return;
@@ -520,7 +520,9 @@ export class CascadedVoiceSession implements VoiceSession {
   }
 
   private echoGuardEnabled(): boolean {
-    return this.config.localLlmEngine === "qwen3b-nl";
+    // Piper plays through the PCM route, but until AEC suppression of its
+    // echo is proven on device the half-duplex guard stays on for Musti.
+    return this.config.localLlmEngine === "qwen3b-nl" || this.config.localTtsEngine === "piper-nl";
   }
 
   private discardEchoUtterance(event: CascadedAudioEvent): void {

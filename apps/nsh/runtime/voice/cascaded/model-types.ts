@@ -1,7 +1,7 @@
 import type { LangfuseTracer } from "@super-looi/runtime/telemetry";
 import type { VoiceAudioPort } from "../types.js";
 
-export type CascadedModelId = "sensevoice" | "zipformer" | "whisper" | "qwen3b";
+export type CascadedModelId = "sensevoice" | "zipformer" | "whisper" | "qwen3b" | "piper";
 export type ModelErrorStage = "model.disk_space" | "model.download" | "model.verify";
 export type ModelInstallState = "not_installed" | "partial" | "downloading" | "verifying" | "ready";
 
@@ -73,6 +73,7 @@ const ZF_MS = "https://www.modelscope.cn/models/pkufool/sherpa-onnx-streaming-zi
 const ZF_HF = "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/resolve/98590b7e";
 const WHISPER_SMALL = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/8f3c18b358db4d1f2fc1eae49d75cd20989e4309";
 const QWEN3B_GGUF = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe";
+const PIPER_ALEX = "https://huggingface.co/csukuangfj2/vits-piper-nl_NL-alex-medium/resolve/4708fead3772babe4f345e5c0a6c12c9ce2f9bfa";
 const zf = (filename: string, bytes: number, sha256: string): ModelAssetSpec => ({
   filename, bytes, sha256, url: `${ZF_MS}/${filename}`, fallbackUrl: `${ZF_HF}/${filename}`,
 });
@@ -110,6 +111,21 @@ export const CASCADED_MODEL_MANIFESTS: Readonly<Record<CascadedModelId, ModelMan
     totalBytes: 2_104_932_768,
     files: [
       { filename: "qwen2.5-3b-instruct-q4_k_m.gguf", bytes: 2_104_932_768, sha256: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d", url: `${QWEN3B_GGUF}/qwen2.5-3b-instruct-q4_k_m.gguf` },
+    ],
+  },
+  // Piper nl_NL-alex-medium (single Dutch male speaker, 22050 Hz), sherpa-onnx
+  // VITS export. Voice dataset and rdh finetune base are both CC0 (model card
+  // in the download). Files pinned by commit + sha256. The espeak-ng-data from
+  // the upstream package is not downloaded: sherpa-onnx v2 ignores it and the
+  // app phonemizes Dutch itself (dutch-g2p.ts).
+  piper: {
+    id: "piper",
+    label: "Musti stem (Piper)",
+    totalBytes: 63_532_839,
+    files: [
+      { filename: "nl_NL-alex-medium.onnx", bytes: 63_531_631, sha256: "2ccee9348ec812cb4b37488332390b3ab1a98e37e56cae56270d6b26e207f269", url: `${PIPER_ALEX}/nl_NL-alex-medium.onnx` },
+      { filename: "tokens.txt", bytes: 940, sha256: "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d", url: `${PIPER_ALEX}/tokens.txt` },
+      { filename: "MODEL_CARD", bytes: 268, sha256: "1c359231626d8bd5b86a8deafb8598ef2004ba5d7fd239297a95eeac48b6f07b", url: `${PIPER_ALEX}/MODEL_CARD` },
     ],
   },
   zipformer: {

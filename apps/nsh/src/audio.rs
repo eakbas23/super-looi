@@ -49,6 +49,8 @@ mod mel;
 mod model_download;
 #[path = "audio/pcm.rs"]
 mod pcm;
+#[path = "audio/piper_tts.rs"]
+pub(crate) mod piper_tts;
 #[path = "audio/sha256.rs"]
 mod sha256;
 #[cfg_attr(

@@ -84,6 +84,11 @@ impl VoiceAudio {
         self.sense_voice.clone()
     }
 
+    /// Resolve the virtual Piper model directory to the real app-data path.
+    pub(crate) fn resolve_piper_model_dir(&self, raw: &str) -> Result<PathBuf, String> {
+        piper_tts::resolve_model_dir(&self.node_compat_files_dir, raw)
+    }
+
     pub(crate) fn begin_release_cascaded_direct(
         &mut self,
     ) -> Result<

@@ -245,3 +245,77 @@ test("Musti TTS queue: system sentences speak sequentially until completion", as
   backend.notifySystemTtsDone(calls[1]!.id, false);
   await queue.waitForDrain();
 });
+
+import { phonemizeDutch, phonemizeDutchToString } from "../runtime/voice/cascaded/dutch-g2p.js";
+
+test("Musti Piper: localTtsEngine persists and validates", () => {
+  const store = new VoiceCredentialStore(makeVault());
+  assert.equal(store.cascadedConfig.localTtsEngine, "none");
+  store.setCascadedConfig({ localTtsEngine: "piper-nl", ttsSource: "system", ttsLanguage: "nl-NL" });
+  assert.equal(store.cascadedConfig.localTtsEngine, "piper-nl");
+  assert.equal(store.cascadedSnapshot().localTtsEngine, "piper-nl");
+  assert.throws(() => store.setCascadedConfig({ localTtsEngine: "bogus" as never }));
+});
+
+test("Musti Piper: manifest is pinned, sized, and hashed", () => {
+  const manifest = CASCADED_MODEL_MANIFESTS.piper;
+  assert.equal(manifest.label, "Musti stem (Piper)");
+  assert.equal(manifest.totalBytes, 63_532_839);
+  assert.equal(manifest.totalBytes, manifest.files.reduce((sum, f) => sum + f.bytes, 0));
+  assert.deepEqual(manifest.files.map((f) => f.filename), ["nl_NL-alex-medium.onnx", "tokens.txt", "MODEL_CARD"]);
+  for (const file of manifest.files) {
+    assert.match(file.url, /4708fead3772babe4f345e5c0a6c12c9ce2f9bfa/);
+    assert.match(file.sha256, /^[0-9a-f]{64}$/);
+  }
+});
+
+test("Musti Piper: Dutch G2P produces IPA codepoints per sentence", () => {
+  assert.equal(phonemizeDutchToString("Hallo Emre, ik ben Musti."), "ˈhɑloː ɛmrə, ɪk ˈbɛn ˈmʏsti.");
+  assert.equal(phonemizeDutchToString("Hoe gaat het?"), "ɦu ˈɣaːt ɦət?");
+  const sentences = phonemizeDutch("Goedemorgen Emre. Hoe laat is het?");
+  assert.equal(sentences.length, 2);
+  assert.ok(sentences.every((s) => s.length > 0 && s.every((cp) => cp > 0)));
+  assert.match(phonemizeDutchToString("Het is 12 uur."), /tʋaːlf/);
+});
+
+test("Musti Piper: backend speaks via Piper PCM and falls back to system TTS", async () => {
+  const store = new VoiceCredentialStore(makeVault());
+  store.setCascadedConfig({ localTtsEngine: "piper-nl", ttsSource: "system", ttsLanguage: "nl-NL" });
+  const systemCalls: Array<{ text: string; lang: string }> = [];
+  let piperFails = false;
+  let backend!: TtsBackend;
+  const audio = {
+    speakSystemTts: (id: string, text: string, lang: string) => {
+      systemCalls.push({ text, lang });
+      backend.notifySystemTtsDone(id);
+    },
+    synthesizePiper: async (request: { modelDir: string; sentences: number[][] }) => {
+      assert.equal(request.modelDir, "/home/voice-models/piper");
+      assert.ok(request.sentences.length >= 1);
+      if (piperFails) throw new Error("tts.piper:ERR_PIPER_INIT_FAILED:boom");
+      const pcm = Buffer.alloc(2205 * 2);
+      return { pcmBase64: pcm.toString("base64"), sampleRate: 22_050 };
+    },
+  } as unknown as VoiceAudioPort;
+  backend = new TtsBackend({
+    audio, vault: makeVault(), credentials: store,
+    config: () => store.cascadedConfig, cascadedModelsDir: "/home/voice-models",
+  });
+  assert.equal(backend.resolveTarget().channel, "piper");
+
+  const chunks: Uint8Array[] = [];
+  await backend.synthesizeChunk("Hallo Emre.", backend.resolveTarget(), {
+    lang: "nl-NL", signal: new AbortController().signal,
+    onPcmChunk: (pcm) => { chunks.push(pcm); },
+  });
+  assert.equal(chunks.length, 1);
+  assert.ok(chunks[0]!.byteLength > 0);
+  assert.equal(systemCalls.length, 0);
+
+  piperFails = true;
+  await backend.synthesizeChunk("Hallo Emre.", backend.resolveTarget(), {
+    lang: "nl-NL", signal: new AbortController().signal,
+    onPcmChunk: () => { throw new Error("no PCM expected on fallback"); },
+  });
+  assert.deepEqual(systemCalls, [{ text: "Hallo Emre.", lang: "nl-NL" }]);
+});
