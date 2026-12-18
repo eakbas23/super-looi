@@ -10,6 +10,8 @@ import type { LlmModelManager } from "../../agent/models.js";
 import type { Vault } from "../../vault.js";
 import type { CascadedLlmOverride } from "../credentials.js";
 import { voiceInstructions } from "../prompts.js";
+import { MUSTI_PERSONA_PROMPT } from "@super-looi/runtime/agent/musti-persona";
+import type { VoiceAudioPort } from "../types.js";
 import type { VoiceToolDefinition } from "../tools/definitions.js";
 import { CascadedStageError, isAbortError } from "./asr.js";
 import { composeTimeoutSignal } from "../timeout.js";
@@ -41,6 +43,8 @@ export interface RunCascadedLlmTurnOptions {
   readonly contextNote?: string;
   readonly truncatedTurnNote?: string;
   readonly llmOverride: CascadedLlmOverride | null;
+  /** When set, the turn runs on the local Musti brain (llama.cpp) instead of a provider. */
+  readonly localBrain?: { readonly audio: VoiceAudioPort; readonly modelPath: string };
   readonly llmModelManager?: LlmModelManager;
   readonly providerCatalog?: ModelProviderCatalogRegistry;
   readonly vault: Vault;
@@ -92,6 +96,122 @@ export function trimCascadedHistory(
     totalChars += msg.content.length;
   }
   return kept.reverse();
+}
+
+/** 8 GB Poco budget: short spoken answers, small context, 4 generation threads. */
+export const LOCAL_BRAIN_MAX_TOKENS = 96;
+export const LOCAL_BRAIN_CONTEXT_TOKENS = 2048;
+export const LOCAL_BRAIN_THREADS = 4;
+const LOCAL_BRAIN_FIRST_PIECE_TIMEOUT_MS = 180_000;
+const LOCAL_BRAIN_IDLE_TIMEOUT_MS = 45_000;
+const LOCAL_BRAIN_POLL_MS = 80;
+
+/** ChatML prompt for Qwen2.5-Instruct with the Musti persona and trimmed history. */
+export function buildMustiLocalPrompt(
+  userText: string,
+  history?: readonly VoiceConversationMessage[],
+): string {
+  const system = [
+    MUSTI_PERSONA_PROMPT,
+    "Je praat via spraak: antwoord in natuurlijke, korte spreektaal zonder Markdown, lijsten of links.",
+  ].join("\n");
+  const parts = [`<|im_start|>system\n${system}<|im_end|>`];
+  for (const msg of trimCascadedHistory(history, 8, 2_400)) {
+    parts.push(`<|im_start|>${msg.role}\n${msg.content.trim()}<|im_end|>`);
+  }
+  parts.push(`<|im_start|>user\n${userText.trim()}<|im_end|>`);
+  parts.push("<|im_start|>assistant\n");
+  return parts.join("\n");
+}
+
+function localBrainError(error: unknown): CascadedStageError {
+  if (error instanceof CascadedStageError) return error;
+  const e = error as { stage?: unknown; code?: unknown; reason?: unknown; message?: unknown } | undefined;
+  const raw = typeof e?.message === "string" ? e.message : String(error);
+  const coded = /^([a-z][a-z0-9.]*):(ERR_[A-Z0-9_]+):(.*)$/s.exec(raw);
+  return new CascadedStageError(
+    typeof e?.stage === "string" ? e.stage : coded?.[1] ?? "llm.local",
+    typeof e?.reason === "string" ? e.reason : coded?.[3] ?? raw,
+    { code: typeof e?.code === "string" ? e.code : coded?.[2] ?? "ERR_LOCAL_LLM", cause: error },
+  );
+}
+
+/**
+ * Local Musti brain turn: Qwen2.5-3B via llama.cpp on-device, no provider,
+ * no API key, no tools. Pieces stream into onTextDelta for pipelined TTS.
+ */
+async function runLocalBrainTurn(
+  options: RunCascadedLlmTurnOptions,
+): Promise<CascadedLlmTurnResult> {
+  const brain = options.localBrain!;
+  const audio = brain.audio;
+  if (typeof audio.startLocalLlm !== "function" || typeof audio.pollLocalLlm !== "function") {
+    throw new CascadedStageError("llm.local", "Local brain is unavailable on this device", {
+      code: "ERR_LOCAL_LLM_UNAVAILABLE",
+    });
+  }
+  if (options.signal.aborted) throw abortedLlmError();
+  try {
+    audio.startLocalLlm({
+      modelPath: brain.modelPath,
+      prompt: buildMustiLocalPrompt(options.userText, options.history),
+      maxTokens: Math.min(options.maxTokens ?? LOCAL_BRAIN_MAX_TOKENS, LOCAL_BRAIN_MAX_TOKENS),
+      nCtx: LOCAL_BRAIN_CONTEXT_TOKENS,
+      nThreads: LOCAL_BRAIN_THREADS,
+    });
+  } catch (error) {
+    throw localBrainError(error);
+  }
+
+  let fullText = "";
+  let lastPieceAt = Date.now();
+  const startedAt = lastPieceAt;
+  try {
+    for (;;) {
+      if (options.signal.aborted) {
+        audio.cancelLocalLlm?.();
+        throw abortedLlmError();
+      }
+      const poll = audio.pollLocalLlm();
+      for (const piece of poll.pieces) {
+        if (!piece) continue;
+        fullText += piece;
+        lastPieceAt = Date.now();
+        options.onTextDelta(piece);
+      }
+      if (poll.done) {
+        if (poll.error) throw localBrainError(new Error(poll.error));
+        break;
+      }
+      const now = Date.now();
+      const deadline = fullText
+        ? lastPieceAt + LOCAL_BRAIN_IDLE_TIMEOUT_MS
+        : startedAt + LOCAL_BRAIN_FIRST_PIECE_TIMEOUT_MS;
+      if (now > deadline) {
+        audio.cancelLocalLlm?.();
+        throw new CascadedStageError("llm.local", "Local brain produced no output in time", {
+          code: "ETIMEDOUT",
+        });
+      }
+      await new Promise((resolve) => setTimeout(resolve, LOCAL_BRAIN_POLL_MS));
+    }
+  } catch (error) {
+    if (isAbortError(error, options.signal) || options.signal.aborted) throw abortedLlmError(error);
+    throw localBrainError(error);
+  }
+  const text = fullText.trim();
+  if (!text) {
+    throw new CascadedStageError("llm.local", "Local brain returned an empty answer", {
+      code: "ERR_LOCAL_LLM_EMPTY",
+    });
+  }
+  return {
+    text,
+    toolCallsExecuted: 0,
+    providerId: "musti-local",
+    modelId: "qwen2.5-3b-instruct-q4_k_m",
+    stopReason: "stop",
+  };
 }
 
 function buildHistoryMessages(
@@ -515,6 +635,7 @@ export async function prewarmCascadedLlm(options: {
 export async function runCascadedLlmTurn(
   options: RunCascadedLlmTurnOptions,
 ): Promise<CascadedLlmTurnResult> {
+  if (options.localBrain) return runLocalBrainTurn(options);
   const { registry, model, secrets } = resolveRegistryAndModel(options);
   const redact =
     !options.redactSecrets && secrets.length === 0

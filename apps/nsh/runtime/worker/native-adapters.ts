@@ -185,6 +185,11 @@ export function createWorkerVoiceAudio(): VoiceAudioPort {
     speakSystemTts: (utteranceId: string, text: string, lang: string) =>
       callSync<void>("audio", "speakSystemTts", { utteranceId, text, lang }),
     stopSystemTts: () => callSync<void>("audio", "stopSystemTts"),
+    startLocalLlm: (request: { modelPath: string; prompt: string; maxTokens: number; nCtx: number; nThreads: number }) =>
+      callSync<void>("audio", "startLocalLlm", { ...request }),
+    pollLocalLlm: () =>
+      callSync<{ pieces: string[]; done: boolean; error: string | null }>("audio", "pollLocalLlm"),
+    cancelLocalLlm: () => callSync<void>("audio", "cancelLocalLlm"),
     startModelDownload: (requestJson: string) =>
       callSync<void>("audio", "startModelDownload", { requestJson }),
     pollModelDownload: (modelId: string) =>

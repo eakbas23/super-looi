@@ -20,6 +20,7 @@ import { homedir } from "node:os";
 import { createHash } from "node:crypto";
 import { linuxCache, linuxRootfs, iosRootfs } from "./prepare-linux-shell.mjs";
 import { cache as sherpaCache } from "./prepare-sherpa-kws.mjs";
+import { llamaCache } from "./prepare-llama.mjs";
 
 const app = resolve(import.meta.dirname, ".."),
   bin = join(app, "scripts/native-bin");
@@ -107,6 +108,12 @@ export function prepareAndroidNativeLibrary(env = process.env) {
       statFingerprint(join(abiDir, library), true);
     }
   }
+  const llamaDir = join(llamaCache, "android/jniLibs/arm64-v8a");
+  if (existsSync(llamaDir)) {
+    for (const library of readdirSync(llamaDir).filter((n) => n.endsWith(".so")).sort()) {
+      statFingerprint(join(llamaDir, library), true);
+    }
+  }
   for (const library of ["libproot.so", "libproot-loader.so"]) {
     statFingerprint(join(linuxCache, "android/jniLibs/arm64-v8a", library), true);
   }
@@ -162,6 +169,8 @@ export function prepareAndroidNativeLibrary(env = process.env) {
         ANDROID_NATIVE_AAR_PATH,
         "--sherpa-cache",
         sherpaCache,
+        "--llama-cache",
+        llamaCache,
         "--linux-cache",
         linuxCache,
         "--linux-rootfs",
@@ -181,7 +190,7 @@ export function prepareAndroidNativeLibrary(env = process.env) {
 /** App-local SDK overlay registers irreducible pre-sign hooks without editing NSH
  * or the installed SDK. */
 export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
-  const env = { ...process.env, ...buildVariables, LOOI_SHERPA_CACHE_DIR: sherpaCache, LOOI_LINUX_CACHE_DIR: linuxCache, LOOI_LINUX_ROOTFS: linuxRootfs };
+  const env = { ...process.env, ...buildVariables, LOOI_SHERPA_CACHE_DIR: sherpaCache, LOOI_LLAMA_CACHE_DIR: llamaCache, LOOI_LINUX_CACHE_DIR: linuxCache, LOOI_LINUX_ROOTFS: linuxRootfs };
   if (env.JAVA_HOME)
     env.PATH = join(env.JAVA_HOME, "bin") + delimiter + env.PATH;
   if (targets.ios || targets.iosSimulator) {

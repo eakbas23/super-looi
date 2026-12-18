@@ -19,6 +19,7 @@ mod lan_room;
     all(any(target_os = "android", target_os = "ios"), target_arch = "aarch64")
 ))]
 mod linux_shell;
+mod local_llm;
 mod login_browser;
 mod oauth_safari;
 mod runtime_host;

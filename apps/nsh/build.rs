@@ -248,5 +248,18 @@ fn main() {
         );
         println!("cargo:rustc-link-lib=dylib=sherpa-onnx-c-api");
         println!("cargo:rustc-link-lib=dylib=onnxruntime");
+        if abi == "arm64-v8a" {
+            // Musti local brain (llama.cpp + shim), prepared by scripts/prepare-llama.mjs.
+            println!("cargo:rerun-if-env-changed=LOOI_LLAMA_CACHE_DIR");
+            let llama_cache = PathBuf::from(
+                env::var("LOOI_LLAMA_CACHE_DIR")
+                    .expect("Prepare llama.cpp before mobile build"),
+            );
+            println!(
+                "cargo:rustc-link-search=native={}",
+                llama_cache.join("android/jniLibs/arm64-v8a").display()
+            );
+            println!("cargo:rustc-link-lib=dylib=musti-llama");
+        }
     }
 }

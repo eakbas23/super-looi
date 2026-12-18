@@ -2182,6 +2182,7 @@ export class VoiceRuntime {
       sensevoice: mergeCard("sensevoice"),
       zipformer: mergeCard("zipformer"),
       whisper: mergeCard("whisper"),
+      qwen3b: mergeCard("qwen3b"),
     };
     this.cascadedModelsCache = next;
     for (const listener of this.modelSubscribers) {
@@ -2289,6 +2290,9 @@ export class VoiceRuntime {
         ? { speakSystemTts: (id: string, text: string, lang: string) => base.speakSystemTts!(id, text, lang) }
         : {}),
       ...(base.stopSystemTts ? { stopSystemTts: () => base.stopSystemTts!() } : {}),
+      ...(base.startLocalLlm ? { startLocalLlm: (request: { modelPath: string; prompt: string; maxTokens: number; nCtx: number; nThreads: number }) => base.startLocalLlm!(request) } : {}),
+      ...(base.pollLocalLlm ? { pollLocalLlm: () => base.pollLocalLlm!() } : {}),
+      ...(base.cancelLocalLlm ? { cancelLocalLlm: () => base.cancelLocalLlm!() } : {}),
       drainCapture: () => base.drainCapture(),
       status: () => base.status(),
     };

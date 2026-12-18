@@ -132,7 +132,7 @@ export class CascadedVoiceSession implements VoiceSession {
   private turnHost(): TurnExecutionHost {
     return {
       purpose: this.purpose, audio: this.options.audio, audioPipeline: this.audioPipeline, tts: this.tts,
-      vault: this.options.vault, llmModelManager: this.options.llmModelManager, tracer: this.options.tracer,
+      vault: this.options.vault, llmModelManager: this.options.llmModelManager, cascadedModelsDir: this.options.cascadedModelsDir, tracer: this.options.tracer,
       getSessionTraceContext: () => this.traceTracker.context(),
       setToolTraceContext: (callId, ctx) => this.traceTracker.setToolContext(callId, ctx),
       getConfig: () => this.config, getLanguage: () => this.conversationLanguage, getContinuingLanguage: () => this.continuingLanguage,

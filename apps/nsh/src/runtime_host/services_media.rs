@@ -116,6 +116,7 @@ impl MediaServices {
                 "releaseCascadedModelMemory" => {
                     let (gate, unloaded) = audio.borrow_mut().begin_release_cascaded_direct()?;
                     tokio::task::spawn_blocking(move || -> Result<(), String> {
+                        crate::local_llm::global().release();
                         if let Some(thread) = gate {
                             thread
                                 .join()
@@ -270,6 +271,27 @@ impl MediaServices {
     }
 
     fn call_audio_sync(&self, method: &str, args: &Value) -> Result<Value, String> {
+        match method {
+            "startLocalLlm" => {
+                crate::local_llm::global().start(
+                    str_arg(args, "modelPath")?.to_owned(),
+                    str_arg(args, "prompt")?.to_owned(),
+                    args["maxTokens"].as_i64().unwrap_or(96) as i32,
+                    args["nCtx"].as_i64().unwrap_or(2048) as i32,
+                    args["nThreads"].as_i64().unwrap_or(4) as i32,
+                )?;
+                return Ok(Value::Null);
+            }
+            "pollLocalLlm" => {
+                let (pieces, done, error) = crate::local_llm::global().poll();
+                return Ok(json!({ "pieces": pieces, "done": done, "error": error }));
+            }
+            "cancelLocalLlm" => {
+                crate::local_llm::global().cancel();
+                return Ok(Value::Null);
+            }
+            _ => {}
+        }
         let mut audio = self.audio.borrow_mut();
         match method {
             "setAecMode" => {

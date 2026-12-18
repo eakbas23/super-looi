@@ -1,7 +1,7 @@
 import type { LangfuseTracer } from "@super-looi/runtime/telemetry";
 import type { VoiceAudioPort } from "../types.js";
 
-export type CascadedModelId = "sensevoice" | "zipformer" | "whisper";
+export type CascadedModelId = "sensevoice" | "zipformer" | "whisper" | "qwen3b";
 export type ModelErrorStage = "model.disk_space" | "model.download" | "model.verify";
 export type ModelInstallState = "not_installed" | "partial" | "downloading" | "verifying" | "ready";
 
@@ -72,6 +72,7 @@ const SV_BASE = "https://www.modelscope.cn/models/pengzhendong/sherpa-onnx-sense
 const ZF_MS = "https://www.modelscope.cn/models/pkufool/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/resolve/d8cac598";
 const ZF_HF = "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/resolve/98590b7e";
 const WHISPER_SMALL = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/8f3c18b358db4d1f2fc1eae49d75cd20989e4309";
+const QWEN3B_GGUF = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe";
 const zf = (filename: string, bytes: number, sha256: string): ModelAssetSpec => ({
   filename, bytes, sha256, url: `${ZF_MS}/${filename}`, fallbackUrl: `${ZF_HF}/${filename}`,
 });
@@ -99,6 +100,16 @@ export const CASCADED_MODEL_MANIFESTS: Readonly<Record<CascadedModelId, ModelMan
       { filename: "small-encoder.int8.onnx", bytes: 112_442_483, sha256: "4cbe7b22fa9026b843b60a68640c747de05bafb1a11b57edc0e66c232d9f33a9", url: `${WHISPER_SMALL}/small-encoder.int8.onnx` },
       { filename: "small-decoder.int8.onnx", bytes: 262_226_114, sha256: "acad50b5c782696e91b55914cc5ab4f756f1532f76e22aa6fc615f39fb69a8ee", url: `${WHISPER_SMALL}/small-decoder.int8.onnx` },
       { filename: "small-tokens.txt", bytes: 816_730, sha256: "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126", url: `${WHISPER_SMALL}/small-tokens.txt` },
+    ],
+  },
+  // Qwen2.5-3B-Instruct Q4_K_M GGUF, official Qwen repo pinned by commit + sha256.
+  // License: Qwen Research License (non-commercial use only), NOT Apache-2.0.
+  qwen3b: {
+    id: "qwen3b",
+    label: "Musti brein (Qwen2.5-3B)",
+    totalBytes: 2_104_932_768,
+    files: [
+      { filename: "qwen2.5-3b-instruct-q4_k_m.gguf", bytes: 2_104_932_768, sha256: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d", url: `${QWEN3B_GGUF}/qwen2.5-3b-instruct-q4_k_m.gguf` },
     ],
   },
   zipformer: {

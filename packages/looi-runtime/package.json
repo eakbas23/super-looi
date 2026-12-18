@@ -27,6 +27,11 @@
       "import": "./dist/agent/tiered-models.js",
       "default": "./dist/agent/tiered-models.js"
     },
+    "./agent/musti-persona": {
+      "types": "./dist/agent/prompts/musti-persona.d.ts",
+      "import": "./dist/agent/prompts/musti-persona.js",
+      "default": "./dist/agent/prompts/musti-persona.js"
+    },
     "./agent/language": {
       "types": "./dist/agent/prompts/conversation-language.d.ts",
       "import": "./dist/agent/prompts/conversation-language.js",

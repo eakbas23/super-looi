@@ -368,6 +368,36 @@ export function CascadedVoiceSettings(props: {
         />
       </If>
 
+      {/* Musti local brain (Qwen2.5-3B via llama.cpp) */}
+      <View class="rounded-xl border border-border bg-background p-3 gap-2">
+        <View class="flex-row items-center justify-between gap-2">
+          <Text class="text-muted-foreground text-xs flex-1 min-w-0">
+            {cfg().localLlmEngine === "qwen3b-nl" ? "Musti brein (Qwen2.5-3B) actief" : "Musti brein (Qwen2.5-3B)"}
+          </Text>
+          <ActionButton
+            label={cfg().localLlmEngine === "qwen3b-nl" ? "Uitzetten" : "Inschakelen"}
+            testID="cascaded-llm-musti-brain"
+            compact={true}
+            onPress={() => void patchConfig(cfg().localLlmEngine === "qwen3b-nl" ? { localLlmEngine: "none" } : { localLlmEngine: "qwen3b-nl" })}
+          />
+        </View>
+        <Text class="text-muted-foreground text-xs">
+          Antwoordt lokaal in het Nederlands, zonder cloud of API-sleutel. Eerste antwoord kan langer duren terwijl het brein laadt.
+        </Text>
+      </View>
+      <If when={cfg().localLlmEngine === "qwen3b-nl"}>
+        <CascadedModelCard
+          modelId="qwen3b"
+          card={models()?.qwen3b}
+          requiredForLocalAsr={false}
+          hasCloudAsrKey={cfg().hasCloudAsrApiKey}
+          busyAction={modelActionBusy() === "qwen3b"}
+          onDownload={() => void runModelOp("qwen3b", "download")}
+          onCancel={() => void runModelOp("qwen3b", "cancel")}
+          onDelete={() => void runModelOp("qwen3b", "delete")}
+        />
+      </If>
+
       {/* Slot 3: Voice Synthesis */}
       <CascadedTtsSlot store={props.store} onPatch={patchConfig} />
 

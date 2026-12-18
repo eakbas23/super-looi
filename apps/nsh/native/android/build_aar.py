@@ -57,6 +57,7 @@ def build_aar(
     classes_dir: Path,
     out_path: Path,
     sherpa_cache: Path | None = None,
+    llama_cache: Path | None = None,
     linux_cache: Path | None = None,
     linux_rootfs: Path | None = None,
     licenses_dir: Path | None = None,
@@ -81,6 +82,13 @@ def build_aar(
                         continue
                     for library in ("libonnxruntime.so", "libsherpa-onnx-c-api.so"):
                         jni_entries.append((f"jni/{abi}/{library}", abi_dir / library))
+
+            if llama_cache is not None:
+                llama_dir = llama_cache / "android" / "jniLibs" / "arm64-v8a"
+                if not llama_dir.is_dir():
+                    raise FileNotFoundError(f"Missing llama.cpp jniLibs ABI directory: {llama_dir}")
+                for library in sorted(llama_dir.glob("*.so")):
+                    jni_entries.append((f"jni/arm64-v8a/{library.name}", library))
 
             if linux_cache is not None:
                 proot_dir = linux_cache / "android" / "jniLibs" / "arm64-v8a"
@@ -116,6 +124,7 @@ def main() -> None:
     parser.add_argument("--classes-dir", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--sherpa-cache", type=Path)
+    parser.add_argument("--llama-cache", type=Path)
     parser.add_argument("--linux-cache", type=Path)
     parser.add_argument("--linux-rootfs", type=Path)
     parser.add_argument("--licenses-dir", type=Path)
@@ -124,6 +133,7 @@ def main() -> None:
         classes_dir=args.classes_dir,
         out_path=args.out,
         sherpa_cache=args.sherpa_cache,
+        llama_cache=args.llama_cache,
         linux_cache=args.linux_cache,
         linux_rootfs=args.linux_rootfs,
         licenses_dir=args.licenses_dir,

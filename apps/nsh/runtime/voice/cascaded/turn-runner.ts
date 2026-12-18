@@ -132,6 +132,7 @@ export interface TurnExecutionHost {
   readonly tts: TtsBackend;
   readonly vault: Vault;
   readonly llmModelManager?: LlmModelManager;
+  readonly cascadedModelsDir?: string;
   readonly tracer?: LangfuseTracer;
   readonly getSessionTraceContext: () => TraceContext | undefined;
   readonly setToolTraceContext: (callId: string, context: TraceContext | undefined) => void;
@@ -371,6 +372,14 @@ function buildLlmTurnBaseOptions(
     contextNote: host.getContextNote(),
     truncatedTurnNote: params.truncatedTurnNote,
     llmOverride: host.getConfig().llmOverride,
+    ...(host.getConfig().localLlmEngine === "qwen3b-nl" && host.cascadedModelsDir
+      ? {
+          localBrain: {
+            audio: host.audio,
+            modelPath: `${host.cascadedModelsDir}/qwen3b/qwen2.5-3b-instruct-q4_k_m.gguf`,
+          },
+        }
+      : {}),
     llmModelManager: host.llmModelManager,
     vault: host.vault,
     tools: host.getTools(),
@@ -392,6 +401,9 @@ export function launchSpeculativeUserTurn(
   preemptive: PreemptiveTurnManager,
   hypothesis: string,
 ): void {
+  // The local brain runs one generation at a time; speculating on a
+  // hypothesis would block the real turn and waste the 8 GB budget.
+  if (host.getConfig().localLlmEngine === "qwen3b-nl") return;
   const normalized = normalizeHypothesisText(hypothesis);
   if (!normalized) return;
   if (preemptive.activeHypothesis !== undefined && normalizeHypothesisText(preemptive.activeHypothesis) === normalized) {

@@ -19,13 +19,13 @@ export function CascadedModelCard(props: {
   onCancel: () => void;
   onDelete: () => void;
 }) {
-  const defaultTotal = () => (props.modelId === "sensevoice" ? 241_357_257 : props.modelId === "whisper" ? 375_485_327 : 198_270_793);
+  const defaultTotal = () => (props.modelId === "sensevoice" ? 241_357_257 : props.modelId === "whisper" ? 375_485_327 : props.modelId === "qwen3b" ? 2_104_932_768 : 198_270_793);
   const title = () =>
-    props.modelId === "whisper" ? "Musti Nederlands (Whisper)" : props.modelId === "sensevoice" ? t("voiceCascadedAsrTitle") : t("voiceCascadedCaptionsTitle");
+    props.modelId === "qwen3b" ? "Musti brein (Qwen2.5-3B)" : props.modelId === "whisper" ? "Musti Nederlands (Whisper)" : props.modelId === "sensevoice" ? t("voiceCascadedAsrTitle") : t("voiceCascadedCaptionsTitle");
   const techName = () =>
-    props.modelId === "whisper" ? "Whisper Small INT8 · nl" : props.modelId === "sensevoice" ? "SenseVoiceSmall INT8" : "Streaming Zipformer";
+    props.modelId === "qwen3b" ? "Qwen2.5-3B Q4_K_M · llama.cpp" : props.modelId === "whisper" ? "Whisper Small INT8 · nl" : props.modelId === "sensevoice" ? "SenseVoiceSmall INT8" : "Streaming Zipformer";
   const description = () =>
-    props.modelId === "whisper" ? "Lokale Nederlandse spraakherkenning, geen cloud of API-sleutel. Transcript verschijnt als ondertitel." : props.modelId === "sensevoice" ? t("cascadedModelSensevoiceDesc") : t("cascadedModelZipformerDesc");
+    props.modelId === "qwen3b" ? "Lokaal brein dat in het Nederlands antwoordt, geen cloud of API-sleutel. Download ongeveer 2,1 GB, wifi aangeraden." : props.modelId === "whisper" ? "Lokale Nederlandse spraakherkenning, geen cloud of API-sleutel. Transcript verschijnt als ondertitel." : props.modelId === "sensevoice" ? t("cascadedModelSensevoiceDesc") : t("cascadedModelZipformerDesc");
 
   const isLoading = () => props.card === undefined;
   const state = () => props.card?.state ?? "not_installed";

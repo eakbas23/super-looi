@@ -73,6 +73,9 @@ export interface VoiceAudioPort {
   cancelLocalAsr?(utteranceId: string): void;
   takeLocalAsrMetrics?(): string;
   speakSystemTts?(utteranceId: string, text: string, lang: string): void;
+  startLocalLlm?(request: { modelPath: string; prompt: string; maxTokens: number; nCtx: number; nThreads: number }): void;
+  pollLocalLlm?(): { pieces: string[]; done: boolean; error: string | null };
+  cancelLocalLlm?(): void;
   stopSystemTts?(): void;
   startModelDownload?(requestJson: string): void;
   pollModelDownload?(modelId: string): string;

@@ -135,6 +135,7 @@ export class CascadedModelManager {
       sensevoice: options.manifests?.sensevoice ?? CASCADED_MODEL_MANIFESTS.sensevoice,
       zipformer: options.manifests?.zipformer ?? CASCADED_MODEL_MANIFESTS.zipformer,
       whisper: options.manifests?.whisper ?? CASCADED_MODEL_MANIFESTS.whisper,
+      qwen3b: options.manifests?.qwen3b ?? CASCADED_MODEL_MANIFESTS.qwen3b,
     };
     this.fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
     this.statfsImpl = options.statfs ?? ((target) =>
@@ -200,8 +201,8 @@ export class CascadedModelManager {
   }
 
   async listStatuses(): Promise<Record<CascadedModelId, ModelCardStatus>> {
-    const [sensevoice, zipformer, whisper] = await Promise.all([this.status("sensevoice"), this.status("zipformer"), this.status("whisper")]);
-    return { sensevoice, zipformer, whisper };
+    const [sensevoice, zipformer, whisper, qwen3b] = await Promise.all([this.status("sensevoice"), this.status("zipformer"), this.status("whisper"), this.status("qwen3b")]);
+    return { sensevoice, zipformer, whisper, qwen3b };
   }
 
   async download(modelId: CascadedModelId, options: DownloadModelOptions = {}): Promise<ModelCardStatus> {

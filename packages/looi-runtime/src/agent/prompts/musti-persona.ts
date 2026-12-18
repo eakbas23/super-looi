@@ -1,18 +1,16 @@
 /**
  * Musti persona + local Dutch stack configuration (preparation only).
  *
- * This module is intentionally NOT wired into the voice pipeline yet:
- * the local Whisper/Qwen/Piper backends do not exist in this codebase.
- * It pins the agreed persona and target model choices in one place so the
- * later integration (see docs/musti-local-nl.md) has a single source of
- * truth instead of scattering strings through the voice runtime.
+ * Wired into the cascaded voice pipeline for the local Dutch stack:
+ * Whisper small ASR + Qwen2.5-3B via llama.cpp + system TTS nl-NL
+ * (see docs/musti-local-nl.md). Piper is still a later phase.
  */
 export const MUSTI_LOCAL_NL_CONFIG = {
   locale: "nl-NL",
   /** Target local ASR: whisper.cpp-style model, Dutch forced. Not bundled. */
-  asr: { engine: "whisper", language: "nl", model: "ggml-small-q5_1" },
+  asr: { engine: "whisper", language: "nl", model: "sherpa-onnx-whisper-small-int8" },
   /** Target local LLM: small GGUF via llama.cpp. Not bundled. */
-  llm: { engine: "llama.cpp", model: "Qwen2.5-1.5B-Instruct-Q4_K_M.gguf", contextTokens: 4096 },
+  llm: { engine: "llama.cpp", model: "qwen2.5-3b-instruct-q4_k_m.gguf", contextTokens: 2048 },
   /** Interim local TTS: Android system voice nl-NL (free, on-device). Target: Piper. */
   tts: { engine: "system", language: "nl-NL", targetEngine: "piper", targetVoice: "nl_NL-mls-medium" },
 } as const;
@@ -26,4 +24,5 @@ export const MUSTI_PERSONA_PROMPT = [
   "Houd gesproken antwoorden kort: meestal 1 tot 3 zinnen.",
   "Droge humor mag op het juiste moment, nooit geforceerd.",
   "Beweer nooit dat een actie gelukt is zonder echte terugkoppeling van een tool of apparaat.",
+  "Spraakherkenning schrijft jouw naam soms als 'moestie' of 'moest die'; dat betekent altijd Musti.",
 ].join("\n");

@@ -1,4 +1,4 @@
-# Musti lokaal Nederlands op Super-LOOI (v0.2.12, fase 0/1/2 geslaagd, fase 3 gebouwd)
+# Musti lokaal Nederlands op Super-LOOI (v0.2.12, fase 0/1/2/3 geslaagd, fase 4 gebouwd)
 
 Doel van Emre: volledig gratis, lokaal op een Poco F5, Nederlands praten
 (Whisper + klein lokaal model zoals Qwen2.5-1.5B + Piper `nl_NL`), met de
@@ -36,6 +36,26 @@ model**; dit is het bouwplan met exacte integratiepunten.
   (Whisper)" + downloadkaart; transcript verschijnt als userTranscript-
   ondertitel vóór de LLM-turn, dus los testbaar zonder brein. Nog geen
   Qwen/Piper; chat vereist nog een model.
+- **Fase 3 geslaagd** (2026-12-18): Whisper small op de Poco herkent
+  "tankstation" goed en is snel genoeg; "Musti" wordt nog "moestie"
+  geschreven. Poco F5 van Emre: 8 GB RAM (+8 GB virtueel).
+- **Fase 4 (deze stap)**: lokaal brein Qwen2.5-3B-Instruct Q4_K_M
+  (2.104.932.768 bytes, officiële Qwen HF-repo gepind op commit 7dabda4
+  + sha256; licentie Qwen Research License = alleen niet-commercieel,
+  geen Apache-2.0) via llama.cpp v1.2.0 (commit 7b923e6, MIT), van bron
+  gebouwd voor Android arm64 in `scripts/prepare-llama.mjs` met een
+  kleine C++-shim (`native/llama/musti_llama.cpp`) zodat Rust geen
+  llama.cpp-structs hoeft te spiegelen. Config `localLlmEngine:
+  "qwen3b-nl"`, manifest-id `qwen3b`, download via bestaande
+  model-manager. Turn-route in `cascaded/llm-turn.ts`
+  (`runLocalBrainTurn`): Musti-persona als system prompt (incl.
+  "moestie/moest die" = Musti), ChatML, geschiedenis max 8 berichten,
+  context 2048, max 96 tokens, 4 threads; stukjes streamen via
+  start/poll/cancel naar de bestaande TTS-route. Speculatieve turns staan
+  uit bij het lokale brein (één generatie tegelijk). Model+context
+  blijven gecached tussen turns en worden vrijgegeven via de bestaande
+  "release model memory"-actie. Nog geen Piper, geen tools/dock vanuit
+  de lokale turn, wake word blijft "Hey LOOI".
 - Fork bestaat inmiddels: `eakbas23/super-looi`, branch `musti-local-nl`
   is gepusht (commit dd40cc8); nieuwe commits pusht de hoofdagent.
 
