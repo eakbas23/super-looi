@@ -56,6 +56,16 @@ model**; dit is het bouwplan met exacte integratiepunten.
   blijven gecached tussen turns en worden vrijgegeven via de bestaande
   "release model memory"-actie. Nog geen Piper, geen tools/dock vanuit
   de lokale turn, wake word blijft "Hey LOOI".
+  - **Fix1 (2026-12-18)**: eerste toesteltest faalde met
+    `llama_model_load_from_file failed`. Oorzaak: ggml CPU-backends zijn
+    losse `.so`-varianten (`GGML_BACKEND_DL=ON`) en
+    `ggml_backend_load_all()` zoekt alleen in exe-dir (`/system/bin`) +
+    cwd, niet in Android's nativeLibraryDir — registry leeg, load faalt
+    vóór het GGUF wordt geopend. Shim laadt nu expliciet via
+    `ggml_backend_load_all_from_path(own_lib_dir)` (dladdr op eigen `.so`),
+    valideert het modelbestand (stat), valt defensief terug van mmap naar
+    `LLAMA_LOAD_MODE_NONE`, en geeft bij falen backend-/device-aantal,
+    modelbytes, lib-dir en de llama.cpp-logtail terug in de foutmelding.
 - Fork bestaat inmiddels: `eakbas23/super-looi`, branch `musti-local-nl`
   is gepusht (commit dd40cc8); nieuwe commits pusht de hoofdagent.
 

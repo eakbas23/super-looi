@@ -160,7 +160,9 @@ mod native {
             .map_err(|_| "llm.local:ERR_LOCAL_LLM_PATH:Invalid model path".to_owned())?;
         let prompt_c = CString::new(prompt)
             .map_err(|_| "llm.local:ERR_LOCAL_LLM_PROMPT:Invalid prompt".to_owned())?;
-        let mut err = [0u8; 256];
+        // Large enough for the shim's diagnostic (backend count, model size,
+        // llama.cpp log tail) so failures are self-explaining on device.
+        let mut err = [0u8; 2048];
         let rc = unsafe {
             musti_llama_generate(
                 model_c.as_ptr(),

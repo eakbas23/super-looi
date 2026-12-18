@@ -146,6 +146,8 @@ export async function prepareLlama(target = "android") {
     shimSource,
     `-L${jniLibsDir}`,
     "-lllama",
+    "-lggml",
+    "-ldl",
     `-Wl,-rpath,$ORIGIN`,
     "-o", join(jniLibsDir, "libmusti-llama.so"),
   ]);

@@ -7,13 +7,17 @@
 // action. Generation is serialized with a mutex: one turn at a time,
 // which also keeps Whisper and the LLM from running heavy work together.
 
+#include "ggml-backend.h"
 #include "llama.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdint>
 #include <cstring>
+#include <dlfcn.h>
 #include <mutex>
 #include <string>
+#include <sys/stat.h>
 #include <vector>
 
 typedef void (*musti_piece_cb)(const char * piece, void * userdata);
@@ -26,12 +30,52 @@ llama_context * g_ctx = nullptr;
 std::string g_model_path;
 int g_n_ctx = 0;
 bool g_backend_ready = false;
+// Tail of llama.cpp's own log, captured so a load failure reports the real
+// reason (backend dlopen, bad GGUF, OOM) instead of a generic "failed".
+std::string g_log_tail;
+
+void log_capture(ggml_log_level, const char * text, void *) {
+    if (!text) return;
+    g_log_tail += text;
+    if (g_log_tail.size() > 1500) {
+        g_log_tail.erase(0, g_log_tail.size() - 1500);
+    }
+}
+
+std::string log_tail_oneline() {
+    std::string out = g_log_tail;
+    for (char & c : out) {
+        if (c == '\n' || c == '\r') c = ' ';
+    }
+    const size_t begin = out.find_first_not_of(' ');
+    return begin == std::string::npos ? std::string() : out.substr(begin);
+}
 
 void set_error(char * err, int err_cap, const char * message) {
     if (err && err_cap > 0) {
         std::strncpy(err, message, static_cast<size_t>(err_cap - 1));
         err[err_cap - 1] = '\0';
     }
+}
+
+void set_error_with_log(char * err, int err_cap, const std::string & message) {
+    const std::string tail = log_tail_oneline();
+    set_error(err, err_cap, tail.empty() ? message.c_str() : (message + " | llama log: " + tail).c_str());
+}
+
+// Directory containing libmusti-llama.so, i.e. the app's nativeLibraryDir
+// where Android extracted libggml-cpu-*.so. ggml's default backend search
+// only looks in the executable dir (/system/bin) and cwd, neither of which
+// holds the backends on Android, so the registry stayed empty and model
+// loading failed before even opening the GGUF.
+std::string own_lib_dir() {
+    Dl_info info{};
+    if (dladdr(reinterpret_cast<void *>(&own_lib_dir), &info) && info.dli_fname) {
+        const std::string path = info.dli_fname;
+        const size_t slash = path.find_last_of('/');
+        if (slash != std::string::npos) return path.substr(0, slash);
+    }
+    return std::string();
 }
 
 void free_locked() {
@@ -49,6 +93,14 @@ void free_locked() {
 
 bool ensure_loaded(const char * model_path, int n_ctx, int n_threads, char * err, int err_cap) {
     if (!g_backend_ready) {
+        llama_log_set(log_capture, nullptr);
+        g_log_tail.clear();
+        if (ggml_backend_reg_count() == 0) {
+            const std::string dir = own_lib_dir();
+            if (!dir.empty()) {
+                ggml_backend_load_all_from_path(dir.c_str());
+            }
+        }
         llama_backend_init();
         g_backend_ready = true;
     }
@@ -56,12 +108,31 @@ bool ensure_loaded(const char * model_path, int n_ctx, int n_threads, char * err
         free_locked();
     }
     if (!g_model) {
+        struct stat st {};
+        if (stat(model_path, &st) != 0) {
+            set_error_with_log(err, err_cap,
+                "model file not accessible: " + std::string(model_path) +
+                " (errno " + std::to_string(errno) + ": " + std::strerror(errno) + ")");
+            return false;
+        }
+        g_log_tail.clear();
         llama_model_params params = llama_model_default_params();
         params.n_gpu_layers = 0; // CPU only: Poco F5, no Vulkan backend shipped.
         params.load_mode = LLAMA_LOAD_MODE_MMAP;
         g_model = llama_model_load_from_file(model_path, params);
         if (!g_model) {
-            set_error(err, err_cap, "llama_model_load_from_file failed");
+            // Defensive fallback: retry without mmap (e.g. mmap limits with
+            // Whisper resident on the 8 GB Poco) before giving up.
+            params.load_mode = LLAMA_LOAD_MODE_NONE;
+            g_model = llama_model_load_from_file(model_path, params);
+        }
+        if (!g_model) {
+            set_error_with_log(err, err_cap,
+                "llama_model_load_from_file failed (backends=" +
+                std::to_string(ggml_backend_reg_count()) +
+                ", devices=" + std::to_string(ggml_backend_dev_count()) +
+                ", model_bytes=" + std::to_string(static_cast<long long>(st.st_size)) +
+                ", lib_dir=" + own_lib_dir() + ")");
             return false;
         }
         g_model_path = model_path;
@@ -80,7 +151,7 @@ bool ensure_loaded(const char * model_path, int n_ctx, int n_threads, char * err
         params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
         g_ctx = llama_init_from_model(g_model, params);
         if (!g_ctx) {
-            set_error(err, err_cap, "llama_init_from_model failed");
+            set_error_with_log(err, err_cap, "llama_init_from_model failed");
             return false;
         }
         g_n_ctx = n_ctx;
