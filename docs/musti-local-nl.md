@@ -88,6 +88,19 @@ model**; dit is het bouwplan met exacte integratiepunten.
     een geslaagde transfer), zetten ongeschreven samples terug in de
     wachtrij en rekenen verloren pending-samples af; alleen als heropenen
     echt mislukt blijft de oorspronkelijke fatale fout staan.
+  - **Fix4 (2026-12-18)**: brein antwoordde opnieuw, maar `clear_output`
+    (pause/flush/start bij generation-wissel) faalde fataal met
+    `AAUDIO_-885: AAudio output pause: result=-885, state=13, expected=6`.
+    -885 is `AAUDIO_ERROR_TIMEOUT` (niet INVALID_STATE, dat is -895) en
+    state 13 is `AAUDIO_STREAM_STATE_DISCONNECTED`: de pause-wachtlus liep
+    de volle seconde vol op een dode stream en de recovery herkende alleen
+    -899. Alle AAudio-transities zijn nu tolerant: een dode stream
+    (closing/closed/disconnected) of INVALID_STATE wordt direct als
+    -899 gerapporteerd zodat de worker heropent, een al bereikte
+    transitie (bijv. FLUSHED bij pause) is een no-op, en ook een
+    vastgelopen transitie (-885/-895) heropent bounded in plaats van de
+    turn fataal te laten falen. System-TTS spreekt via Android TTS en
+    blijft dus werken terwijl de PCM-worker herstelt.
 - Fork bestaat inmiddels: `eakbas23/super-looi`, branch `musti-local-nl`
   is gepusht (commit dd40cc8); nieuwe commits pusht de hoofdagent.
 

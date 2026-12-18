@@ -383,25 +383,31 @@ impl Audio {
                     played_chunks.clear();
                     if let Err((code, error)) = api.clear_output(output.handle as Handle, &running)
                     {
-                        // A disconnected stream cannot pause/flush; reopen
-                        // it on the current route and carry on (fix3).
-                        let recovered = code == format!("AAUDIO_{AAUDIO_ERROR_DISCONNECTED}")
-                            && recoverable_disconnect(
-                                AAUDIO_ERROR_DISCONNECTED,
-                                disconnect_recoveries,
-                            )
-                            && reopen_stream(&running, &shared, || {
-                                api.stream(false, false, normal_mode)
-                            })
-                            .map(|reopened| {
-                                output = reopened;
-                                disconnect_recoveries += 1;
-                                device.store(
-                                    unsafe { (api.device)(output.handle as Handle) },
-                                    Ordering::Release,
-                                );
-                            })
-                            .is_some();
+                        // A disconnected stream cannot pause/flush/start;
+                        // reopen it on the current route and carry on
+                        // (fix3/fix4). transition_output already maps a
+                        // dead stream to AAUDIO_-899; a stuck transition
+                        // surfacing as TIMEOUT (-885) or INVALID_STATE
+                        // (-895) recovers the same bounded way instead of
+                        // failing a turn whose answer was already made.
+                        let recovered = matches!(
+                            code.as_str(),
+                            "AAUDIO_-899" | "AAUDIO_-895" | "AAUDIO_-885"
+                        ) && recoverable_disconnect(
+                            AAUDIO_ERROR_DISCONNECTED,
+                            disconnect_recoveries,
+                        ) && reopen_stream(&running, &shared, || {
+                            api.stream(false, false, normal_mode)
+                        })
+                        .map(|reopened| {
+                            output = reopened;
+                            disconnect_recoveries += 1;
+                            device.store(
+                                unsafe { (api.device)(output.handle as Handle) },
+                                Ordering::Release,
+                            );
+                        })
+                        .is_some();
                         if !recovered {
                             if running.load(Ordering::Acquire) {
                                 fail(&shared, &code, &error);

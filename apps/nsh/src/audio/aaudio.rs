@@ -51,7 +51,6 @@ impl Api {
         request: ResultCall,
         expected: i32,
     ) -> Result<(), (String, String)> {
-        const AAUDIO_ERROR_TIMEOUT: i32 = -885;
         let failure = |code, state| {
             (
                 format!("AAUDIO_{code}"),
@@ -60,9 +59,40 @@ impl Api {
                 ),
             )
         };
+        // A route/device switch (system TTS starting, dock/Bluetooth) can
+        // disconnect the stream at any point in pause/flush/start. That is
+        // not a fatal turn failure: report it as AAUDIO_ERROR_DISCONNECTED
+        // so the output worker reopens the stream on the current route,
+        // exactly like the write/read disconnect path (fix3/fix4). Before
+        // this, pause on a disconnected stream (state 13) waited out the
+        // full deadline and failed the whole cascaded session with
+        // AAUDIO_-885 (TIMEOUT) even though the answer was generated.
+        let disconnected = |code, state| {
+            (
+                format!("AAUDIO_{AAUDIO_ERROR_DISCONNECTED}"),
+                format!(
+                    "AAudio output {operation}: stream disconnected \
+                     (result={code}, state={state}, expected={expected})"
+                ),
+            )
+        };
+        let state = unsafe { (self.state)(handle) };
+        if transition_reached(state, expected) {
+            return Ok(());
+        }
+        if stream_dead(state) {
+            return Err(disconnected(AAUDIO_ERROR_DISCONNECTED, state));
+        }
         let result = unsafe { request(handle) };
         if result != 0 {
-            return Err(failure(result, unsafe { (self.state)(handle) }));
+            let state = unsafe { (self.state)(handle) };
+            if transition_reached(state, expected) {
+                return Ok(());
+            }
+            if stream_dead(state) || recoverable_stream_error(result) {
+                return Err(disconnected(result, state));
+            }
+            return Err(failure(result, state));
         }
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
         loop {
@@ -70,8 +100,11 @@ impl Api {
                 return Ok(());
             }
             let state = unsafe { (self.state)(handle) };
-            if state == expected {
+            if transition_reached(state, expected) {
                 return Ok(());
+            }
+            if stream_dead(state) {
+                return Err(disconnected(AAUDIO_ERROR_DISCONNECTED, state));
             }
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
             if remaining.is_zero() {
@@ -81,6 +114,9 @@ impl Api {
             let result =
                 unsafe { (self.wait)(handle, state, &mut next, remaining.as_nanos() as i64) };
             if result != 0 && result != AAUDIO_ERROR_TIMEOUT {
+                if stream_dead(next) || recoverable_stream_error(result) {
+                    return Err(disconnected(result, next));
+                }
                 return Err(failure(result, next));
             }
         }
@@ -280,12 +316,73 @@ struct Stream {
 /// The stream is dead, but the session is not: reopening on the new route
 /// recovers capture/playback without failing the whole cascaded turn.
 const AAUDIO_ERROR_DISCONNECTED: i32 = -899;
+/// AAUDIO_ERROR_INVALID_STATE: operation not valid for the stream's current
+/// state. On a live started stream this means the stream died underneath us
+/// (e.g. pause/write after a route switch), so it recovers the same way.
+const AAUDIO_ERROR_INVALID_STATE: i32 = -895;
+/// AAUDIO_ERROR_TIMEOUT (waitForStateChange / transfer deadline). Note this
+/// is -885, not INVALID_STATE; fix4's on-device failure was a pause wait
+/// timing out on a disconnected stream (state 13, expected 6 = PAUSED).
+const AAUDIO_ERROR_TIMEOUT: i32 = -885;
+/// Stream states (AAudio.h): CLOSING/CLOSED/DISCONNECTED can never reach a
+/// pause/flush/start target again; waiting only burns the deadline.
+const AAUDIO_STREAM_STATE_CLOSING: i32 = 11;
+const AAUDIO_STREAM_STATE_CLOSED: i32 = 12;
+const AAUDIO_STREAM_STATE_DISCONNECTED: i32 = 13;
 /// Bound consecutive recoveries so a flapping route still fails transparently
 /// instead of looping forever. Reset after any successful transfer.
 const MAX_DISCONNECT_RECOVERIES: u32 = 5;
 
+fn stream_dead(state: i32) -> bool {
+    matches!(
+        state,
+        AAUDIO_STREAM_STATE_CLOSING
+            | AAUDIO_STREAM_STATE_CLOSED
+            | AAUDIO_STREAM_STATE_DISCONNECTED
+    )
+}
+
+/// Whether `state` already satisfies a clear_output transition target,
+/// including states further along the pause -> flush -> start sequence
+/// (PAUSED=6, FLUSHING=7, FLUSHED=8, STARTING=3, STARTED=4), so a redundant
+/// request on an already-transitioned stream is a no-op, not an error.
+fn transition_reached(state: i32, expected: i32) -> bool {
+    match expected {
+        6 => matches!(state, 6 | 7 | 8),
+        4 => matches!(state, 3 | 4),
+        _ => state == expected,
+    }
+}
+
+fn recoverable_stream_error(code: i32) -> bool {
+    matches!(code, AAUDIO_ERROR_DISCONNECTED | AAUDIO_ERROR_INVALID_STATE)
+}
+
 fn recoverable_disconnect(code: i32, consecutive_recoveries: u32) -> bool {
-    code == AAUDIO_ERROR_DISCONNECTED && consecutive_recoveries < MAX_DISCONNECT_RECOVERIES
+    recoverable_stream_error(code) && consecutive_recoveries < MAX_DISCONNECT_RECOVERIES
+}
+
+#[cfg(test)]
+mod aaudio_state_tests {
+    use super::*;
+
+    #[test]
+    fn error_and_state_constants_match_aaudio_header() {
+        // AAudio.h: BASE=-900, DISCONNECTED=-899, INVALID_STATE=-895,
+        // TIMEOUT=-885; states PAUSED=6, FLUSHED=8, DISCONNECTED=13.
+        assert_eq!(AAUDIO_ERROR_DISCONNECTED, -899);
+        assert_eq!(AAUDIO_ERROR_INVALID_STATE, -895);
+        assert_eq!(AAUDIO_ERROR_TIMEOUT, -885);
+        assert!(stream_dead(AAUDIO_STREAM_STATE_DISCONNECTED));
+        assert!(!stream_dead(4)); // STARTED
+        assert!(transition_reached(8, 6)); // FLUSHED satisfies pause
+        assert!(!transition_reached(13, 6)); // DISCONNECTED never pauses
+        assert!(recoverable_disconnect(AAUDIO_ERROR_INVALID_STATE, 0));
+        assert!(!recoverable_disconnect(
+            AAUDIO_ERROR_DISCONNECTED,
+            MAX_DISCONNECT_RECOVERIES
+        ));
+    }
 }
 
 /// Reopen a disconnected stream with a few spaced attempts. Returns None
