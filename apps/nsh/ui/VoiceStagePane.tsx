@@ -39,7 +39,7 @@ export function VoiceStagePane(props: {
     if (!cfg) return true;
     if (cfg.asrMode === "cloud") return cfg.hasCloudAsrApiKey;
     const models = cascadedModels();
-    if (!models || models.sensevoice.state !== "ready") return false;
+    if (!models || models[cfg.localAsrEngine === "whisper-nl" ? "whisper" : "sensevoice"].state !== "ready") return false;
     return true;
   };
 
@@ -377,7 +377,7 @@ export function VoiceStagePane(props: {
             !active() &&
             isCascaded() &&
             cascadedCfg()?.asrMode === "local" &&
-            cascadedModels()?.sensevoice.state !== "ready"
+            cascadedModels()?.[cascadedCfg()?.localAsrEngine === "whisper-nl" ? "whisper" : "sensevoice"].state !== "ready"
           }
           else={
             <If
@@ -419,14 +419,14 @@ export function VoiceStagePane(props: {
             testID="voice-stage-download-asr"
             disabled={
               !props.store.ready() ||
-              cascadedModels()?.sensevoice.state === "downloading" ||
-              cascadedModels()?.sensevoice.state === "verifying"
+              cascadedModels()?.[cascadedCfg()?.localAsrEngine === "whisper-nl" ? "whisper" : "sensevoice"].state === "downloading" ||
+              cascadedModels()?.[cascadedCfg()?.localAsrEngine === "whisper-nl" ? "whisper" : "sensevoice"].state === "verifying"
             }
-            onPress={() => void props.store.downloadCascadedModel("sensevoice")}
+            onPress={() => void props.store.downloadCascadedModel(cascadedCfg()?.localAsrEngine === "whisper-nl" ? "whisper" : "sensevoice")}
             class="min-h-12 px-6 rounded-full bg-primary flex-row items-center justify-center gap-2 active:opacity-80 disabled:opacity-35"
           >
             <Text class="text-primary-foreground text-sm font-semibold">
-              {cascadedModels()?.sensevoice.state === "downloading"
+              {cascadedModels()?.[cascadedCfg()?.localAsrEngine === "whisper-nl" ? "whisper" : "sensevoice"].state === "downloading"
                 ? t("cascadedModelStateDownloading")
                 : t("voiceStageDownloadModelAction")}
             </Text>

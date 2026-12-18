@@ -65,3 +65,35 @@ test("Musti NL: system TTS channel speaks with lang nl-NL and needs no API key",
   assert.equal(calls[0].lang, "nl-NL");
   assert.equal(calls[0].text, "Hallo Emre, ik ben Musti.");
 });
+
+import { CASCADED_MODEL_MANIFESTS } from "../runtime/voice/cascaded/model-types.js";
+
+test("Musti NL ASR: whisper-nl engine persists and validates", () => {
+  const vault = makeVault();
+  const store = new VoiceCredentialStore(vault);
+  assert.equal(store.cascadedConfig.localAsrEngine, "sensevoice");
+  store.setCascadedConfig({ asrMode: "local", localAsrEngine: "whisper-nl" });
+  assert.equal(store.cascadedSnapshot().localAsrEngine, "whisper-nl");
+  const reloaded = new VoiceCredentialStore(vault);
+  assert.equal(reloaded.cascadedConfig.localAsrEngine, "whisper-nl");
+  assert.throws(
+    () => store.setCascadedConfig({ localAsrEngine: "bogus" as never }),
+    /Invalid localAsrEngine/,
+  );
+});
+
+test("Musti NL ASR: whisper manifest is pinned, sized and hashed", () => {
+  const m = CASCADED_MODEL_MANIFESTS.whisper;
+  assert.equal(m.id, "whisper");
+  assert.equal(m.files.length, 3);
+  assert.equal(m.totalBytes, m.files.reduce((s, f) => s + f.bytes, 0));
+  for (const f of m.files) {
+    assert.match(f.sha256, /^[0-9a-f]{64}$/);
+    assert.ok(f.url.includes("bb53ee204431c90d314c1cc08d28d23e5b7927cc"), f.url);
+    assert.ok(f.bytes > 0);
+  }
+  assert.deepEqual(
+    m.files.map((f) => f.filename),
+    ["base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt"],
+  );
+});

@@ -34,6 +34,7 @@ export type {
 } from "./voice/tools/expression.js";
 export type {
   CascadedAsrMode,
+  CascadedLocalAsrEngine,
   CascadedLlmOverride,
   CascadedPausePreset,
   CascadedTtsSource,

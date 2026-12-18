@@ -19,13 +19,13 @@ export function CascadedModelCard(props: {
   onCancel: () => void;
   onDelete: () => void;
 }) {
-  const defaultTotal = () => (props.modelId === "sensevoice" ? 241_357_257 : 198_270_793);
+  const defaultTotal = () => (props.modelId === "sensevoice" ? 241_357_257 : props.modelId === "whisper" ? 160_609_290 : 198_270_793);
   const title = () =>
-    props.modelId === "sensevoice" ? t("voiceCascadedAsrTitle") : t("voiceCascadedCaptionsTitle");
+    props.modelId === "whisper" ? "Musti Nederlands (Whisper)" : props.modelId === "sensevoice" ? t("voiceCascadedAsrTitle") : t("voiceCascadedCaptionsTitle");
   const techName = () =>
-    props.modelId === "sensevoice" ? "SenseVoiceSmall INT8" : "Streaming Zipformer";
+    props.modelId === "whisper" ? "Whisper Base INT8 · nl" : props.modelId === "sensevoice" ? "SenseVoiceSmall INT8" : "Streaming Zipformer";
   const description = () =>
-    props.modelId === "sensevoice" ? t("cascadedModelSensevoiceDesc") : t("cascadedModelZipformerDesc");
+    props.modelId === "whisper" ? "Lokale Nederlandse spraakherkenning, geen cloud of API-sleutel. Transcript verschijnt als ondertitel." : props.modelId === "sensevoice" ? t("cascadedModelSensevoiceDesc") : t("cascadedModelZipformerDesc");
 
   const isLoading = () => props.card === undefined;
   const state = () => props.card?.state ?? "not_installed";

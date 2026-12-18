@@ -230,7 +230,20 @@ export function CascadedVoiceSettings(props: {
           </Button>
         </View>
 
-        <If when={cfg().asrMode === "local" && models()?.sensevoice.state !== "ready" && !cfg().hasCloudAsrApiKey}>
+        <If when={cfg().asrMode === "local"}>
+          <View class="flex-row items-center justify-between gap-2">
+            <Text class="text-muted-foreground text-xs flex-1 min-w-0">
+              {cfg().localAsrEngine === "whisper-nl" ? "Musti Nederlands herkenning (Whisper) actief" : "Musti Nederlands herkenning (Whisper)"}
+            </Text>
+            <ActionButton
+              label={cfg().localAsrEngine === "whisper-nl" ? "Uitzetten" : "Inschakelen"}
+              testID="cascaded-asr-musti-nl"
+              compact={true}
+              onPress={() => void patchConfig(cfg().localAsrEngine === "whisper-nl" ? { localAsrEngine: "sensevoice" } : { asrMode: "local", localAsrEngine: "whisper-nl" })}
+            />
+          </View>
+        </If>
+        <If when={cfg().asrMode === "local" && models()?.[cfg().localAsrEngine === "whisper-nl" ? "whisper" : "sensevoice"].state !== "ready" && !cfg().hasCloudAsrApiKey}>
           <View class="flex-row items-center justify-between gap-2">
             <Text class="text-muted-foreground text-xs flex-1 min-w-0">{t("cascadedAsrNeedModelOrCloudPrompt")}</Text>
             <Button
@@ -330,7 +343,19 @@ export function CascadedVoiceSettings(props: {
       </View>
 
       {/* Required Offline ASR Pack (shown upfront when Local ASR is active) */}
-      <If when={cfg().asrMode === "local"}>
+      <If when={cfg().asrMode === "local" && cfg().localAsrEngine === "whisper-nl"}>
+        <CascadedModelCard
+          modelId="whisper"
+          card={models()?.whisper}
+          requiredForLocalAsr={true}
+          hasCloudAsrKey={cfg().hasCloudAsrApiKey}
+          busyAction={modelActionBusy() === "whisper"}
+          onDownload={() => void runModelOp("whisper", "download")}
+          onCancel={() => void runModelOp("whisper", "cancel")}
+          onDelete={() => void runModelOp("whisper", "delete")}
+        />
+      </If>
+      <If when={cfg().asrMode === "local" && cfg().localAsrEngine !== "whisper-nl"}>
         <CascadedModelCard
           modelId="sensevoice"
           card={models()?.sensevoice}

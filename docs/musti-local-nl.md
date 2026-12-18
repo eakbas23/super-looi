@@ -1,4 +1,4 @@
-# Musti lokaal Nederlands op Super-LOOI (v0.2.12, fase 0/1 geslaagd, fase 2 gestart)
+# Musti lokaal Nederlands op Super-LOOI (v0.2.12, fase 0/1/2 geslaagd, fase 3 gebouwd)
 
 Doel van Emre: volledig gratis, lokaal op een Poco F5, Nederlands praten
 (Whisper + klein lokaal model zoals Qwen2.5-1.5B + Piper `nl_NL`), met de
@@ -22,6 +22,16 @@ model**; dit is het bouwplan met exacte integratiepunten.
   spreekt dan een Nederlandse Musti-zin. **Niet** in deze stap: Whisper,
   Qwen, Piper, Nederlandse ASR/UI, wake-ack NL. Chat/LLM vereist nog steeds
   een model; alleen de stem-uitvoer is nu lokaal Nederlands.
+- **Fase 2 geslaagd** (2026-12-18): Emre hoorde de Nederlandse previewzin
+  op de Poco op de dock, via system-TTS, zonder API-key.
+- **Fase 3 (deze stap)**: Whisper base int8 (multilingual, taal vast `nl`)
+  via bestaande sherpa-onnx FFI. Config `localAsrEngine: "whisper-nl"`,
+  manifest-id `whisper` (160.609.290 bytes, bestanden gepind op
+  csukuangfj/sherpa-onnx-whisper-base commit bb53ee2 + sha256; OpenAI
+  Whisper upstream-licentie MIT). UI-knop "Musti Nederlands herkenning
+  (Whisper)" + downloadkaart; transcript verschijnt als userTranscript-
+  ondertitel vóór de LLM-turn, dus los testbaar zonder brein. Nog geen
+  Qwen/Piper; chat vereist nog een model.
 - Fork bestaat inmiddels: `eakbas23/super-looi`, branch `musti-local-nl`
   is gepusht (commit dd40cc8); nieuwe commits pusht de hoofdagent.
 

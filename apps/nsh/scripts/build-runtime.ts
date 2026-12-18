@@ -245,13 +245,14 @@ export async function buildRuntime(options: { release?: boolean; developmentHost
 export declare const developmentHost: boolean;
 export interface VoiceState {phase:"idle"|"standby"|"permission"|"connecting"|"listening"|"speaking"|"error";muted:boolean;wakeEnabled:boolean;wakeAutoTurnEnabled?:boolean;wakeAckMode?:"voice"|"chime"|"off";wakeNeedsConfiguration?:boolean;transcript:string;userTranscript?:string;purpose?:"conversation"|"preview";broadcast?:boolean;activeVoiceId?:string;error:string}
 export type CascadedAsrMode = "local" | "cloud";
+export type CascadedLocalAsrEngine = "sensevoice" | "whisper-nl";
 export type CascadedTtsSource = "auto" | "mimo" | "minimax" | "openai" | "custom" | "system";
 export type CascadedPausePreset = "fast" | "balanced" | "patient";
 export interface CascadedLlmOverride {providerId:string;modelId:string}
-export interface CascadedVoiceConfig {asrMode:CascadedAsrMode;cloudAsrBaseUrl:string;cloudAsrApiKey:string;cloudAsrModel:string;llmOverride:CascadedLlmOverride|null;ttsSource:CascadedTtsSource;ttsLanguage:string;ttsVoiceId:string;ttsCustomBaseUrl:string;ttsCustomApiKey:string;ttsCustomModel:string;pausePreset:CascadedPausePreset;streamingSubtitleEnabled:boolean}
-export interface CascadedVoiceConfigurationSnapshot {asrMode:CascadedAsrMode;cloudAsrBaseUrl:string;hasCloudAsrApiKey:boolean;cloudAsrKeyHint?:string;cloudAsrModel:string;llmOverride:CascadedLlmOverride|null;ttsSource:CascadedTtsSource;ttsLanguage:string;ttsVoiceId:string;ttsCustomBaseUrl:string;hasTtsCustomApiKey:boolean;ttsCustomKeyHint?:string;ttsCustomModel:string;pausePreset:CascadedPausePreset;streamingSubtitleEnabled:boolean}
+export interface CascadedVoiceConfig {asrMode:CascadedAsrMode;localAsrEngine:CascadedLocalAsrEngine;cloudAsrBaseUrl:string;cloudAsrApiKey:string;cloudAsrModel:string;llmOverride:CascadedLlmOverride|null;ttsSource:CascadedTtsSource;ttsLanguage:string;ttsVoiceId:string;ttsCustomBaseUrl:string;ttsCustomApiKey:string;ttsCustomModel:string;pausePreset:CascadedPausePreset;streamingSubtitleEnabled:boolean}
+export interface CascadedVoiceConfigurationSnapshot {asrMode:CascadedAsrMode;localAsrEngine:CascadedLocalAsrEngine;cloudAsrBaseUrl:string;hasCloudAsrApiKey:boolean;cloudAsrKeyHint?:string;cloudAsrModel:string;llmOverride:CascadedLlmOverride|null;ttsSource:CascadedTtsSource;ttsLanguage:string;ttsVoiceId:string;ttsCustomBaseUrl:string;hasTtsCustomApiKey:boolean;ttsCustomKeyHint?:string;ttsCustomModel:string;pausePreset:CascadedPausePreset;streamingSubtitleEnabled:boolean}
 export interface VoiceConfigurationSnapshot {hasKey:boolean;keyHint?:string;providerId:string;providerLabel:string;voiceId:string;configuredProviders:Record<string,boolean>;cascaded?:CascadedVoiceConfigurationSnapshot}
-export type CascadedModelId = "sensevoice" | "zipformer";
+export type CascadedModelId = "sensevoice" | "zipformer" | "whisper";
 export type ModelErrorStage = "model.disk_space" | "model.download" | "model.verify";
 export type ModelInstallState = "not_installed" | "partial" | "downloading" | "verifying" | "ready";
 export interface ModelDownloadProgress {readonly modelId:CascadedModelId;readonly state?:"downloading"|"verifying";readonly file:string;readonly fileIndex:number;readonly fileCount:number;readonly downloadedBytes:number;readonly totalBytes:number;readonly percent:number}

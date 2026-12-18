@@ -4,6 +4,7 @@ import { readModelVaultApiKey } from "../openai-setup.js";
 import { normalizeWakeAckMode, type WakeAckMode } from "./wake-ack/catalog.js";
 
 export type CascadedAsrMode = "local" | "cloud";
+export type CascadedLocalAsrEngine = "sensevoice" | "whisper-nl";
 export type CascadedTtsSource = "auto" | "mimo" | "minimax" | "openai" | "custom" | "system";
 export type CascadedPausePreset = "fast" | "balanced" | "patient";
 
@@ -14,6 +15,8 @@ export interface CascadedLlmOverride {
 
 export interface CascadedVoiceConfig {
   asrMode: CascadedAsrMode;
+  /** Local ASR engine; "whisper-nl" = Whisper base int8 forced to Dutch. */
+  localAsrEngine: CascadedLocalAsrEngine;
   cloudAsrBaseUrl: string;
   cloudAsrApiKey: string;
   cloudAsrModel: string;
@@ -31,6 +34,7 @@ export interface CascadedVoiceConfig {
 
 export interface CascadedVoiceConfigurationSnapshot {
   asrMode: CascadedAsrMode;
+  localAsrEngine: CascadedLocalAsrEngine;
   cloudAsrBaseUrl: string;
   hasCloudAsrApiKey: boolean;
   cloudAsrKeyHint?: string;
@@ -58,6 +62,7 @@ export interface VoiceConfigurationSnapshot {
 }
 
 const VALID_ASR_MODES = new Set<CascadedAsrMode>(["local", "cloud"]);
+const VALID_LOCAL_ASR_ENGINES = new Set<CascadedLocalAsrEngine>(["sensevoice", "whisper-nl"]);
 const VALID_TTS_SOURCES = new Set<CascadedTtsSource>(["auto", "mimo", "minimax", "openai", "custom", "system"]);
 const VALID_PAUSE_PRESETS = new Set<CascadedPausePreset>(["fast", "balanced", "patient"]);
 const MIMO_MODEL_PROVIDERS = [
@@ -70,6 +75,7 @@ const MIMO_MODEL_PROVIDERS = [
 function defaultCascadedConfig(): CascadedVoiceConfig {
   return {
     asrMode: "local",
+    localAsrEngine: "sensevoice",
     cloudAsrBaseUrl: "",
     cloudAsrApiKey: "",
     cloudAsrModel: "",
@@ -153,6 +159,7 @@ function normalizePersistedCascadedConfig(raw: unknown): CascadedVoiceConfig {
   }
   return {
     asrMode: VALID_ASR_MODES.has(r.asrMode as CascadedAsrMode) ? (r.asrMode as CascadedAsrMode) : defaults.asrMode,
+    localAsrEngine: VALID_LOCAL_ASR_ENGINES.has(r.localAsrEngine as CascadedLocalAsrEngine) ? (r.localAsrEngine as CascadedLocalAsrEngine) : defaults.localAsrEngine,
     cloudAsrBaseUrl: trimString(r.cloudAsrBaseUrl),
     cloudAsrApiKey: trimString(r.cloudAsrApiKey),
     cloudAsrModel: trimString(r.cloudAsrModel),
@@ -280,6 +287,7 @@ export class VoiceCredentialStore {
     const ttsCustomHint = keyHintFor(this.cascadedState.ttsCustomApiKey);
     return {
       asrMode: this.cascadedState.asrMode,
+      localAsrEngine: this.cascadedState.localAsrEngine,
       cloudAsrBaseUrl: this.cascadedState.cloudAsrBaseUrl,
       hasCloudAsrApiKey: Boolean(this.cascadedState.cloudAsrApiKey),
       ...(cloudHint ? { cloudAsrKeyHint: cloudHint } : {}),
@@ -375,6 +383,7 @@ export class VoiceCredentialStore {
       llmOverride: this.cascadedState.llmOverride ? { ...this.cascadedState.llmOverride } : null,
     };
     if (patch.asrMode !== undefined) next.asrMode = validateEnum(VALID_ASR_MODES, patch.asrMode, "asrMode");
+    if (patch.localAsrEngine !== undefined) next.localAsrEngine = validateEnum(VALID_LOCAL_ASR_ENGINES, patch.localAsrEngine, "localAsrEngine");
     if (patch.cloudAsrBaseUrl !== undefined) next.cloudAsrBaseUrl = validateOptionalUrl(patch.cloudAsrBaseUrl, "cloudAsrBaseUrl");
     if (patch.cloudAsrApiKey !== undefined) next.cloudAsrApiKey = validateOptionalSecret(patch.cloudAsrApiKey, "cloudAsrApiKey");
     if (patch.cloudAsrModel !== undefined) next.cloudAsrModel = validateOptionalLine(patch.cloudAsrModel, "cloudAsrModel");

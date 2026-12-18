@@ -1,7 +1,7 @@
 import type { LangfuseTracer } from "@super-looi/runtime/telemetry";
 import type { VoiceAudioPort } from "../types.js";
 
-export type CascadedModelId = "sensevoice" | "zipformer";
+export type CascadedModelId = "sensevoice" | "zipformer" | "whisper";
 export type ModelErrorStage = "model.disk_space" | "model.download" | "model.verify";
 export type ModelInstallState = "not_installed" | "partial" | "downloading" | "verifying" | "ready";
 
@@ -71,6 +71,7 @@ export const DEFAULT_STALL_TIMEOUT_MS = 30_000;
 const SV_BASE = "https://www.modelscope.cn/models/pengzhendong/sherpa-onnx-sense-voice-zh-en-ja-ko-yue/resolve/73eca476";
 const ZF_MS = "https://www.modelscope.cn/models/pkufool/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/resolve/d8cac598";
 const ZF_HF = "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/resolve/98590b7e";
+const WHISPER_BASE = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base/resolve/bb53ee204431c90d314c1cc08d28d23e5b7927cc";
 const zf = (filename: string, bytes: number, sha256: string): ModelAssetSpec => ({
   filename, bytes, sha256, url: `${ZF_MS}/${filename}`, fallbackUrl: `${ZF_HF}/${filename}`,
 });
@@ -84,6 +85,18 @@ export const CASCADED_MODEL_MANIFESTS: Readonly<Record<CascadedModelId, ModelMan
       { filename: "model.int8.onnx", bytes: 239_233_841, sha256: "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51", url: `${SV_BASE}/model.int8.onnx` },
       { filename: "tokens.txt", bytes: 315_894, sha256: "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc", url: `${SV_BASE}/tokens.txt` },
       { filename: "silero_vad.onnx", bytes: 1_807_522, sha256: "a35ebf52fd3ce5f1469b2a36158dba761bc47b973ea3382b3186ca15b1f5af28", url: "https://www.modelscope.cn/models/pengzhendong/silero-vad/resolve/370539c7/v4/silero_vad.onnx" },
+    ],
+  },
+  // OpenAI Whisper base (multilingual, incl. Dutch), sherpa-onnx int8 export.
+  // Upstream model license: MIT (OpenAI Whisper). Files pinned by commit + sha256.
+  whisper: {
+    id: "whisper",
+    label: "Whisper Base INT8 (Nederlands)",
+    totalBytes: 160_609_290,
+    files: [
+      { filename: "base-encoder.int8.onnx", bytes: 29_120_534, sha256: "0b8fb1304b6109976038efff5ace81720e00386f3ff6b54ee8c75291ca0a1e11", url: `${WHISPER_BASE}/base-encoder.int8.onnx` },
+      { filename: "base-decoder.int8.onnx", bytes: 130_672_026, sha256: "9759d217388a01b3a4c7c15533201067b48ae819c4daafc8624e64b9409dc02d", url: `${WHISPER_BASE}/base-decoder.int8.onnx` },
+      { filename: "base-tokens.txt", bytes: 816_730, sha256: "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126", url: `${WHISPER_BASE}/base-tokens.txt` },
     ],
   },
   zipformer: {

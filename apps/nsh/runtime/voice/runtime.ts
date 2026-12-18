@@ -220,7 +220,8 @@ export class VoiceRuntime {
 
   private isLocalAsrReady(): boolean {
     if (!this.modelManager) return true;
-    return this.cascadedModelsCache?.sensevoice.state === "ready";
+    const engine = this.credentials.cascadedConfig.localAsrEngine;
+    return this.cascadedModelsCache?.[engine === "whisper-nl" ? "whisper" : "sensevoice"].state === "ready";
   }
 
   configuration(): VoiceConfigurationSnapshot {
@@ -561,7 +562,7 @@ export class VoiceRuntime {
             asrMode: cfg.asrMode,
             pausePreset: cfg.pausePreset,
             streamingEnabled: cfg.streamingSubtitleEnabled,
-            senseVoiceDir: `${modelsDir}/sensevoice`,
+            senseVoiceDir: `${modelsDir}/${cfg.localAsrEngine === "whisper-nl" ? "whisper" : "sensevoice"}`,
             zipformerDir: `${modelsDir}/zipformer`,
           }),
         );
@@ -2180,6 +2181,7 @@ export class VoiceRuntime {
     const next: CascadedModelsSnapshot = {
       sensevoice: mergeCard("sensevoice"),
       zipformer: mergeCard("zipformer"),
+      whisper: mergeCard("whisper"),
     };
     this.cascadedModelsCache = next;
     for (const listener of this.modelSubscribers) {
