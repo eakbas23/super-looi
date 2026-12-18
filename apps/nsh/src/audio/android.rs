@@ -263,6 +263,8 @@ impl Audio {
             let ch_usize = in_channels.max(1) as usize;
             let frames_per_read = ((in_rate.max(8_000) / 50) as usize).max(160);
             audio.workers.push(thread::spawn(move || {
+                let mut input = input;
+                let mut disconnect_recoveries = 0u32;
                 let mut buffer = vec![0i16; frames_per_read * ch_usize];
                 let mut resampler = AntiAliasedResampler::new(in_rate.max(8_000));
                 let mut downmixed = Vec::with_capacity(frames_per_read);
@@ -278,6 +280,29 @@ impl Audio {
                         )
                     };
                     if count < 0 {
+                        // Route/device change kills the stream, not the
+                        // session: reopen capture on the new route instead
+                        // of failing the turn (fix3, AAUDIO -899).
+                        if recoverable_disconnect(count, disconnect_recoveries)
+                            && let Some(reopened) = reopen_stream(&running, &shared, || {
+                                let (stream, rate, channels, _, _) = if mode == AecMode::System {
+                                    let stream = api.stream(true, true, false)?;
+                                    (stream, pcm::CAPTURE_RATE, 1u32, String::new(), String::new())
+                                } else {
+                                    api.open_stereo_or_mono_input(normal_mode)?
+                                };
+                                if rate != in_rate || channels != in_channels {
+                                    return Err(
+                                        "reopened capture format changed".to_string()
+                                    );
+                                }
+                                Ok(stream)
+                            })
+                        {
+                            input = reopened;
+                            disconnect_recoveries += 1;
+                            continue;
+                        }
                         if running.load(Ordering::Acquire) && !report_interruption(&shared) {
                             fail(
                                 &shared,
@@ -288,6 +313,7 @@ impl Audio {
                         running.store(false, Ordering::Release);
                         break;
                     }
+                    disconnect_recoveries = 0;
                     if count > 0 && running.load(Ordering::Acquire) {
                         let raw_interleaved = &buffer[..(count as usize) * ch_usize];
                         if let Err(e) = android_doa::process_captured_chunk(
@@ -317,6 +343,8 @@ impl Audio {
         let gain_cmd = audio.gain_cmd.clone();
         let aec = audio.aec.clone();
         audio.workers.push(thread::spawn(move || {
+            let mut output = output;
+            let mut disconnect_recoveries = 0u32;
             let mut seen_generation = 0;
             let mut focus_tick = 0u32;
             let mut played_chunks = VecDeque::new();
@@ -355,11 +383,32 @@ impl Audio {
                     played_chunks.clear();
                     if let Err((code, error)) = api.clear_output(output.handle as Handle, &running)
                     {
-                        if running.load(Ordering::Acquire) {
-                            fail(&shared, &code, &error);
+                        // A disconnected stream cannot pause/flush; reopen
+                        // it on the current route and carry on (fix3).
+                        let recovered = code == format!("AAUDIO_{AAUDIO_ERROR_DISCONNECTED}")
+                            && recoverable_disconnect(
+                                AAUDIO_ERROR_DISCONNECTED,
+                                disconnect_recoveries,
+                            )
+                            && reopen_stream(&running, &shared, || {
+                                api.stream(false, false, normal_mode)
+                            })
+                            .map(|reopened| {
+                                output = reopened;
+                                disconnect_recoveries += 1;
+                                device.store(
+                                    unsafe { (api.device)(output.handle as Handle) },
+                                    Ordering::Release,
+                                );
+                            })
+                            .is_some();
+                        if !recovered {
+                            if running.load(Ordering::Acquire) {
+                                fail(&shared, &code, &error);
+                            }
+                            running.store(false, Ordering::Release);
+                            break;
                         }
-                        running.store(false, Ordering::Release);
-                        break;
                     }
                     if let Some(aec) = &aec {
                         aec.reset_render();
@@ -391,6 +440,50 @@ impl Audio {
                     )
                 };
                 if written < 0 {
+                    // AAUDIO_ERROR_DISCONNECTED (-899): route/device changed
+                    // under the live output stream (e.g. system TTS starting
+                    // or the dock route switching) while the answer was
+                    // already generated. Reopen on the new route and replay
+                    // the unwritten samples instead of failing the whole
+                    // cascaded turn and hiding a good answer (fix3).
+                    if recoverable_disconnect(written, disconnect_recoveries)
+                        && let Some(reopened) = reopen_stream(&running, &shared, || {
+                            api.stream(false, false, normal_mode)
+                        })
+                    {
+                        output = reopened;
+                        disconnect_recoveries += 1;
+                        device.store(
+                            unsafe { (api.device)(output.handle as Handle) },
+                            Ordering::Release,
+                        );
+                        if let Ok(mut state) = shared.lock()
+                            && state.generation == generation
+                        {
+                            // Samples written to the dead stream but never
+                            // played are lost; retire their accounting so
+                            // queued-playback reporting stays honest.
+                            for chunk in played_chunks.drain(..) {
+                                state.pending_samples =
+                                    state.pending_samples.saturating_sub(chunk.samples);
+                                state.cue_pending_samples = state
+                                    .cue_pending_samples
+                                    .saturating_sub(chunk.cue_samples);
+                            }
+                            if state.cue_pending_samples == 0 {
+                                state.cue_has_speech = false;
+                            }
+                            // The failed chunk never reached a device:
+                            // put it back, unscaled and in order.
+                            for &sample in raw_buffer[..count].iter().rev() {
+                                state.playback.push_front(sample);
+                            }
+                            state.sync_wake_ring_flags();
+                        } else {
+                            played_chunks.clear();
+                        }
+                        continue;
+                    }
                     if running.load(Ordering::Acquire) && !report_interruption(&shared) {
                         fail(
                             &shared,
@@ -401,6 +494,7 @@ impl Audio {
                     running.store(false, Ordering::Release);
                     break;
                 }
+                disconnect_recoveries = 0;
                 let written_usize = written as usize;
                 if written_usize > 0
                     && let Some(aec) = &aec

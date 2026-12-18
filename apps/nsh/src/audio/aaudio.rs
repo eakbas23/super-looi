@@ -275,6 +275,42 @@ struct Stream {
     api: &'static Api,
 }
 
+/// AAUDIO_ERROR_DISCONNECTED: the route/device changed under a live stream
+/// (dock/Bluetooth, communication-device switch when system TTS starts).
+/// The stream is dead, but the session is not: reopening on the new route
+/// recovers capture/playback without failing the whole cascaded turn.
+const AAUDIO_ERROR_DISCONNECTED: i32 = -899;
+/// Bound consecutive recoveries so a flapping route still fails transparently
+/// instead of looping forever. Reset after any successful transfer.
+const MAX_DISCONNECT_RECOVERIES: u32 = 5;
+
+fn recoverable_disconnect(code: i32, consecutive_recoveries: u32) -> bool {
+    code == AAUDIO_ERROR_DISCONNECTED && consecutive_recoveries < MAX_DISCONNECT_RECOVERIES
+}
+
+/// Reopen a disconnected stream with a few spaced attempts. Returns None
+/// when stopping, when Android reported a real interruption (focus loss /
+/// activity paused, already recorded via `fail`), or when every attempt
+/// failed; the caller then keeps the original fatal error path.
+fn reopen_stream(
+    running: &AtomicBool,
+    shared: &SharedAudio,
+    mut open: impl FnMut() -> Result<Stream, String>,
+) -> Option<Stream> {
+    for attempt in 0..3 {
+        if !running.load(Ordering::Acquire) || report_interruption(shared) {
+            return None;
+        }
+        match open() {
+            Ok(stream) => return Some(stream),
+            Err(_) => {
+                thread::sleep(std::time::Duration::from_millis(200 * (attempt + 1)));
+            }
+        }
+    }
+    None
+}
+
 struct PlayedChunk {
     end_frame: i64,
     samples: usize,

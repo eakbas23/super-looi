@@ -76,6 +76,18 @@ model**; dit is het bouwplan met exacte integratiepunten.
     stat-validatie en fallback-zoektocht (case-insensitief, `.staging`,
     elke `.gguf`) zodat de bestaande 2,1 GB-download gevonden wordt
     zonder herdownload.
+  - **Fix3 (2026-12-18)**: brein werkt op de Poco (transcript + Nederlands
+    antwoord verschenen), maar daarna faalde de audio-pipeline fataal met
+    `AAUDIO_-899: AAudioStream_write failed`
+    (AAUDIO_ERROR_DISCONNECTED). System-TTS spreekt via Android TTS, maar
+    de AAudio-PCM-outputstream schrijft continu (stilte als keepalive);
+    een route-/devicewissel (TTS-start, dock) doodt die stream en
+    `fail()` beëindigde de hele cascaded sessie, ook al was het antwoord
+    al gegenereerd. Output- én input-worker heropenen nu bij -899 de
+    stream op de huidige route (max 5 opeenvolgende recoveries, reset na
+    een geslaagde transfer), zetten ongeschreven samples terug in de
+    wachtrij en rekenen verloren pending-samples af; alleen als heropenen
+    echt mislukt blijft de oorspronkelijke fatale fout staan.
 - Fork bestaat inmiddels: `eakbas23/super-looi`, branch `musti-local-nl`
   is gepusht (commit dd40cc8); nieuwe commits pusht de hoofdagent.
 
