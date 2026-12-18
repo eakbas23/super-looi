@@ -275,3 +275,15 @@ model**; dit is het bouwplan met exacte integratiepunten.
   Barge-in tijdens Musti's spraak blijft in deze modus uit.
 - Fallback: als Piper niet klaar is of faalt, spreekt dezelfde zin via
   system-TTS (nl-NL), zodat de stem nooit wegvalt.
+
+## Fase 5 fix1: ERR_LOCAL_LLM_BUSY nooit fataal (2026-12-18)
+
+- Op het toestel brak een rommeltranscript ("L.10", achtergrond/echo) de
+  sessie: nieuwe turn terwijl de vorige native generatie nog afbouwde
+  (cancel is coöperatief, niet instant) → `ERR_LOCAL_LLM_BUSY` →
+  "Voice unavailable".
+- Fix: lokale breinturns serialiseren in `llm-turn.ts` (wachtrij), BUSY
+  annuleert de afbouwende generatie en herprobeert tot vrij (max 120 s)
+  in plaats van fataal te falen, en rommeltranscripten zonder echt woord
+  ("L.10") starten geen turn en geen barge-in meer
+  (`isLikelyNoiseTranscript` in `echo-guard.ts`, alleen in Musti-modus).

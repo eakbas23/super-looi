@@ -17,7 +17,7 @@ import type { VoiceToolDefinition } from "../tools/definitions.js";
 import type { CascadedAudioEvent, VoiceProactiveNotice } from "../types.js";
 import { AsrBackend, CascadedStageError, isAbortError } from "./asr.js";
 import { BargeInController } from "./barge-in.js";
-import { AssistantEchoGuard } from "./echo-guard.js";
+import { AssistantEchoGuard, isLikelyNoiseTranscript } from "./echo-guard.js";
 import { prewarmCascadedLlm } from "./llm-turn.js";
 import { formatTruncatedTurnNote } from "./playback-ledger.js";
 import { PreemptiveTurnManager } from "./preemptive.js";
@@ -612,6 +612,17 @@ export class CascadedVoiceSession implements VoiceSession {
       turnSpan?.end({ "langfuse.observation.output": "" });
       this.bargeIn.restoreGainIfIdle();
       if (!this.isPlaybackActive() && !this.activeTurn) { this.silenceSince = Date.now(); this.resumeWaiting(); }
+      return;
+    }
+    if (this.echoGuardEnabled() && isLikelyNoiseTranscript(text)) {
+      // Noise fragment ("L.10"): never a turn, never a barge-in.
+      this.preemptive.cancel();
+      turnSpan?.end({ "langfuse.observation.output": text, "langfuse.observation.metadata.noiseSuppressed": true });
+      this.bargeIn.restoreGainIfIdle();
+      if (!this.activeTurn && this.turnActivity === "user_speaking") {
+        this.silenceSince = Date.now();
+        this.resumeWaiting();
+      }
       return;
     }
     if (this.echoGuardEnabled() && (

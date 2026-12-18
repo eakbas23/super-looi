@@ -105,6 +105,23 @@ export const LOCAL_BRAIN_THREADS = 4;
 const LOCAL_BRAIN_FIRST_PIECE_TIMEOUT_MS = 180_000;
 const LOCAL_BRAIN_IDLE_TIMEOUT_MS = 45_000;
 const LOCAL_BRAIN_POLL_MS = 80;
+const LOCAL_BRAIN_BUSY_WAIT_MS = 120_000;
+
+/**
+ * The native brain runs one generation at a time, process-wide. Turns are
+ * serialized here so a new turn can never start while the previous TS turn
+ * is still polling; the BUSY retry below covers the native thread lagging
+ * behind an aborted/timed-out turn (cancel is cooperative, not instant).
+ */
+let localBrainChain: Promise<void> = Promise.resolve();
+
+function isLocalBrainBusyError(error: unknown): boolean {
+  const e = error as { code?: unknown; message?: unknown } | undefined;
+  return e?.code === "ERR_LOCAL_LLM_BUSY" ||
+    (typeof e?.message === "string" && e.message.includes("ERR_LOCAL_LLM_BUSY"));
+}
+
+const sleepMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** ChatML prompt for Qwen2.5-Instruct with the Musti persona and trimmed history. */
 export function buildMustiLocalPrompt(
@@ -143,6 +160,29 @@ function localBrainError(error: unknown): CascadedStageError {
 async function runLocalBrainTurn(
   options: RunCascadedLlmTurnOptions,
 ): Promise<CascadedLlmTurnResult> {
+  const previous = localBrainChain;
+  let release!: () => void;
+  localBrainChain = new Promise<void>((resolve) => { release = resolve; });
+  try {
+    // Wait for the previous local turn to settle; an aborted turn must not
+    // hold the queue, but its native generation may still be winding down.
+    while (!options.signal.aborted) {
+      const settled = await Promise.race([
+        previous.then(() => true),
+        sleepMs(LOCAL_BRAIN_POLL_MS).then(() => false),
+      ]);
+      if (settled) break;
+    }
+    if (options.signal.aborted) throw abortedLlmError();
+    return await runLocalBrainGeneration(options);
+  } finally {
+    release();
+  }
+}
+
+async function runLocalBrainGeneration(
+  options: RunCascadedLlmTurnOptions,
+): Promise<CascadedLlmTurnResult> {
   const brain = options.localBrain!;
   const audio = brain.audio;
   if (typeof audio.startLocalLlm !== "function" || typeof audio.pollLocalLlm !== "function") {
@@ -151,16 +191,31 @@ async function runLocalBrainTurn(
     });
   }
   if (options.signal.aborted) throw abortedLlmError();
-  try {
-    audio.startLocalLlm({
-      modelPath: brain.modelPath,
-      prompt: buildMustiLocalPrompt(options.userText, options.history),
-      maxTokens: Math.min(options.maxTokens ?? LOCAL_BRAIN_MAX_TOKENS, LOCAL_BRAIN_MAX_TOKENS),
-      nCtx: LOCAL_BRAIN_CONTEXT_TOKENS,
-      nThreads: LOCAL_BRAIN_THREADS,
-    });
-  } catch (error) {
-    throw localBrainError(error);
+  const request = {
+    modelPath: brain.modelPath,
+    prompt: buildMustiLocalPrompt(options.userText, options.history),
+    maxTokens: Math.min(options.maxTokens ?? LOCAL_BRAIN_MAX_TOKENS, LOCAL_BRAIN_MAX_TOKENS),
+    nCtx: LOCAL_BRAIN_CONTEXT_TOKENS,
+    nThreads: LOCAL_BRAIN_THREADS,
+  };
+  // BUSY is never fatal: the previous generation belongs to a turn that has
+  // already settled or been aborted, so cancel it and wait for the native
+  // thread to actually stop, then start this turn.
+  const busyDeadline = Date.now() + LOCAL_BRAIN_BUSY_WAIT_MS;
+  for (;;) {
+    try {
+      audio.startLocalLlm(request);
+      break;
+    } catch (error) {
+      if (!isLocalBrainBusyError(error)) throw localBrainError(error);
+      if (options.signal.aborted) throw abortedLlmError(error);
+      if (Date.now() > busyDeadline) throw localBrainError(error);
+      audio.cancelLocalLlm?.();
+      // Drain stale pieces from the winding-down generation; ignore them.
+      try { audio.pollLocalLlm(); } catch { /* start retry reports real errors */ }
+      await sleepMs(LOCAL_BRAIN_POLL_MS);
+      if (options.signal.aborted) throw abortedLlmError(error);
+    }
   }
 
   let fullText = "";

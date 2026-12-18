@@ -75,6 +75,17 @@ export function isLikelyEchoTranscript(transcript: string, spokenText: string): 
 }
 
 /**
+ * Background noise / echo tails Whisper sometimes transcribes as fragments
+ * like "L.10": no real word of two or more letters. Those must not start a
+ * turn (and must not barge-in over a running answer). Short real answers
+ * ("Ja", "Hoi", "Oké") pass.
+ */
+export function isLikelyNoiseTranscript(transcript: string): boolean {
+  const tokens = echoTokens(transcript);
+  return !tokens.some((token) => /^[a-z]{2,}$/.test(token));
+}
+
+/**
  * Half-duplex guard for local system TTS, whose audio has no render reference
  * in the software AEC path. Speech and the short tail after it cannot start a
  * barge-in or a new user turn; the transcript check catches delayed ASR.

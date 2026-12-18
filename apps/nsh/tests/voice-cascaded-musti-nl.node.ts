@@ -319,3 +319,74 @@ test("Musti Piper: backend speaks via Piper PCM and falls back to system TTS", a
   });
   assert.deepEqual(systemCalls, [{ text: "Hallo Emre.", lang: "nl-NL" }]);
 });
+
+import { isLikelyNoiseTranscript } from "../runtime/voice/cascaded/echo-guard.js";
+
+test("Musti brein: BUSY from a winding-down generation waits and retries, never fatal", async () => {
+  let starts = 0;
+  let cancels = 0;
+  const audio = {
+    startLocalLlm: () => {
+      starts++;
+      if (starts <= 3) {
+        throw new Error("llm.local:ERR_LOCAL_LLM_BUSY:Local brain is already generating");
+      }
+    },
+    pollLocalLlm: () => ({ pieces: ["Toch gelukt."], done: true, error: null }),
+    cancelLocalLlm: () => { cancels++; },
+  } as unknown as VoiceAudioPort;
+  const result = await runCascadedLlmTurn({
+    userText: "Hallo Musti",
+    language: "en-US",
+    llmOverride: null,
+    localBrain: { audio, modelPath: "/models/qwen3b/model.gguf" },
+    vault: makeVault(),
+    signal: new AbortController().signal,
+    onTextDelta: () => {},
+  });
+  assert.equal(result.text, "Toch gelukt.");
+  assert.equal(starts, 4);
+  assert.ok(cancels >= 1);
+});
+
+test("Musti brein: concurrent local turns serialize instead of colliding", async () => {
+  let running = false;
+  let collisions = 0;
+  const audio = {
+    startLocalLlm: () => {
+      if (running) {
+        collisions++;
+        throw new Error("llm.local:ERR_LOCAL_LLM_BUSY:Local brain is already generating");
+      }
+      running = true;
+    },
+    pollLocalLlm: () => {
+      running = false;
+      return { pieces: ["Antwoord."], done: true, error: null };
+    },
+    cancelLocalLlm: () => { running = false; },
+  } as unknown as VoiceAudioPort;
+  const turn = (userText: string) => runCascadedLlmTurn({
+    userText,
+    language: "en-US",
+    llmOverride: null,
+    localBrain: { audio, modelPath: "/models/qwen3b/model.gguf" },
+    vault: makeVault(),
+    signal: new AbortController().signal,
+    onTextDelta: () => {},
+  });
+  const [first, second] = await Promise.all([turn("Eerste vraag"), turn("Tweede vraag")]);
+  assert.equal(first.text, "Antwoord.");
+  assert.equal(second.text, "Antwoord.");
+  assert.equal(collisions, 0);
+});
+
+test("Musti noise filter: fragments like L.10 are noise, short answers are not", () => {
+  assert.equal(isLikelyNoiseTranscript("L.10"), true);
+  assert.equal(isLikelyNoiseTranscript("10"), true);
+  assert.equal(isLikelyNoiseTranscript("..."), true);
+  assert.equal(isLikelyNoiseTranscript("Ja"), false);
+  assert.equal(isLikelyNoiseTranscript("Hoi"), false);
+  assert.equal(isLikelyNoiseTranscript("Oké"), false);
+  assert.equal(isLikelyNoiseTranscript("Hoe laat is het?"), false);
+});
