@@ -101,6 +101,19 @@ model**; dit is het bouwplan met exacte integratiepunten.
     vastgelopen transitie (-885/-895) heropent bounded in plaats van de
     turn fataal te laten falen. System-TTS spreekt via Android TTS en
     blijft dus werken terwijl de PCM-worker herstelt.
+  - **Fix5 (2026-12-18)**: brein en stem werken op de Poco, maar Musti
+    hoorde zijn eigen system-TTS via de microfoon. Software-AEC krijgt
+    alleen PCM-render als referentie en Android-TTS spreekt daarbuiten om;
+    de gate verhoogt tijdens AI-spraak alleen de VAD-drempel/settle-tijd.
+    Daardoor stopte echo-barge-in zinnen middenin en werd de echo daarna
+    als nieuwe user-turn aangeboden (loop). Lokale Musti-system-TTS is nu
+    half-duplex via `cascaded/echo-guard.ts`: speech-start/partials en
+    utterances tijdens het spreken, tussen zinchunks en 900 ms cooldown
+    daarna worden genegeerd, vertraagde ASR wordt nog op sterke gelijkenis
+    met het laatst uitgesproken antwoord gefilterd, en de chunker stuurt
+    alleen complete zinnen sequentieel naar system-TTS. Echte barge-in
+    tijdens Musti's stem is daarmee bewust uitgeschakeld; na de cooldown
+    luistert hij weer normaal.
 - Fork bestaat inmiddels: `eakbas23/super-looi`, branch `musti-local-nl`
   is gepusht (commit dd40cc8); nieuwe commits pusht de hoofdagent.
 

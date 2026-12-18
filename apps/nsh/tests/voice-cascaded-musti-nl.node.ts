@@ -168,3 +168,80 @@ test("Musti brein: local turn streams pieces without any provider or API key", a
   assert.equal(request.nCtx, 2048);
   assert.ok(request.prompt.includes("Je bent Musti"));
 });
+
+import { SpeechChunker } from "../runtime/voice/cascaded/chunker.js";
+import {
+  AssistantEchoGuard,
+  ASSISTANT_ECHO_COOLDOWN_MS,
+  isLikelyEchoTranscript,
+} from "../runtime/voice/cascaded/echo-guard.js";
+import { TtsSynthesisQueue } from "../runtime/voice/cascaded/tts.js";
+
+test("Musti echo guard: speech and cooldown suppress overlapping utterances", () => {
+  const guard = new AssistantEchoGuard();
+  guard.noteSystemUtteranceStarted("turn_1", "Hallo Emre, met mij gaat het goed.", 1_000);
+  assert.equal(guard.isGuarding("turn_1", 1_500), true);
+  assert.equal(guard.shouldSuppressUtterance(1_200, 2_200, "turn_1", 2_200), true);
+
+  guard.noteSystemUtteranceDone(2_000);
+  // Between sentence chunks the active turn remains half-duplex.
+  assert.equal(guard.isGuarding("turn_1", 2_000 + ASSISTANT_ECHO_COOLDOWN_MS + 1), true);
+  guard.noteTurnEnded("turn_1", 2_100);
+  assert.equal(guard.isGuarding(undefined, 2_100 + ASSISTANT_ECHO_COOLDOWN_MS - 1), true);
+  assert.equal(guard.isGuarding(undefined, 2_100 + ASSISTANT_ECHO_COOLDOWN_MS), false);
+  // An utterance that began in the cooldown is echo/tail even if it ends later.
+  assert.equal(guard.shouldSuppressUtterance(2_500, 3_500, undefined, 3_500), true);
+  // A fresh utterance after the cooldown is allowed again.
+  assert.equal(guard.shouldSuppressUtterance(3_100, 4_000, undefined, 4_000), false);
+});
+
+test("Musti echo guard: partial and misheard own speech matches, new speech does not", () => {
+  const spoken = "Hallo Emre, ik ben Musti en met mij gaat het goed. Waar kan ik je mee helpen?";
+  assert.equal(isLikelyEchoTranscript("met mij gaat het goed", spoken), true);
+  assert.equal(isLikelyEchoTranscript("Hallo Emre ik ben moestie en met mij gaat het goed", spoken), true);
+  assert.equal(isLikelyEchoTranscript("waar kan ik je mee helpen", spoken), true);
+  assert.equal(isLikelyEchoTranscript("Ik werk morgen in het tankstation", spoken), false);
+  assert.equal(isLikelyEchoTranscript("Vertel een grap over Paşa", spoken), false);
+
+  const guard = new AssistantEchoGuard();
+  guard.noteSystemUtteranceStarted("turn_1", spoken, 1_000);
+  guard.noteSystemUtteranceDone(3_000);
+  guard.noteTurnEnded("turn_1", 3_000);
+  assert.equal(guard.matchesRecentEcho("met mij gaat het goed", 10_000), true);
+  assert.equal(guard.matchesRecentEcho("met mij gaat het goed", 20_000), false);
+});
+
+test("Musti TTS chunker: local system speech waits for complete sentences", () => {
+  const chunker = new SpeechChunker({ firstMinChars: 1, sentenceOnly: true });
+  assert.deepEqual(chunker.push("Hallo Emre, ik ben Musti"), []);
+  assert.deepEqual(chunker.push(". Hoe gaat"), ["Hallo Emre, ik ben Musti."]);
+  assert.deepEqual(chunker.push(" het? Ik werk"), ["Hoe gaat het?"]);
+  assert.deepEqual(chunker.flush(), ["Ik werk"]);
+});
+
+test("Musti TTS queue: system sentences speak sequentially until completion", async () => {
+  const vault = makeVault();
+  const store = new VoiceCredentialStore(vault);
+  store.setCascadedConfig({ ttsSource: "system", ttsLanguage: "nl-NL" });
+  const calls: Array<{ id: string; text: string }> = [];
+  const audio = {
+    speakSystemTts: (id: string, text: string) => { calls.push({ id, text }); },
+    stopSystemTts: () => {},
+  } as unknown as VoiceAudioPort;
+  const backend = new TtsBackend({ audio, vault, credentials: store, config: () => store.cascadedConfig });
+  const queue = new TtsSynthesisQueue(backend, backend.resolveTarget(), {
+    lang: "nl-NL",
+    signal: new AbortController().signal,
+    onChunkPcm: () => {},
+  });
+  queue.enqueue("chunk_0", "Eerste zin.");
+  queue.enqueue("chunk_1", "Tweede zin.");
+  queue.finish();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls.map((call) => call.text), ["Eerste zin."]);
+  backend.notifySystemTtsDone(calls[0]!.id, false);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls.map((call) => call.text), ["Eerste zin.", "Tweede zin."]);
+  backend.notifySystemTtsDone(calls[1]!.id, false);
+  await queue.waitForDrain();
+});

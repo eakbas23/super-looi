@@ -67,6 +67,8 @@ export interface SpeechChunkerOptions {
   minChunkChars?: number;
   /** Maximum characters for a chunk before falling back to clause/whitespace boundaries. */
   maxChunkChars?: number;
+  /** Emit only complete sentences while streaming; clause fallback remains for overlong text. */
+  sentenceOnly?: boolean;
 }
 
 function isUnicodeExtraWs(code: number): boolean {
@@ -343,6 +345,7 @@ export class SpeechChunker {
   private readonly firstMinChars: number;
   private readonly minChunkChars: number;
   private readonly maxChunkChars: number;
+  private readonly sentenceOnly: boolean;
   private buffer = "";
   private emittedFirst = false;
 
@@ -350,6 +353,7 @@ export class SpeechChunker {
     this.firstMinChars = options.firstMinChars ?? DEFAULT_FIRST_MIN_NON_WS;
     this.minChunkChars = options.minChunkChars ?? DEFAULT_MIN_CHUNK_CHARS;
     this.maxChunkChars = options.maxChunkChars ?? DEFAULT_MAX_CHUNK_CHARS;
+    this.sentenceOnly = options.sentenceOnly ?? false;
   }
 
   reset(): void {
@@ -363,11 +367,13 @@ export class SpeechChunker {
     const prevLastCode = prevLen > 0 ? this.buffer.charCodeAt(prevLen - 1) : -1;
     this.buffer += token;
 
-    const minNeeded = this.emittedFirst
-      ? Math.min(this.minChunkChars, this.maxChunkChars)
-      : this.firstMinChars;
+    const minNeeded = this.sentenceOnly
+      ? this.firstMinChars
+      : this.emittedFirst
+        ? Math.min(this.minChunkChars, this.maxChunkChars)
+        : this.firstMinChars;
     if (this.buffer.length < minNeeded) return [];
-    if (this.buffer.length <= this.maxChunkChars && !hasTokenBoundaryTrigger(token, prevLastCode, this.emittedFirst)) {
+    if (this.buffer.length <= this.maxChunkChars && !hasTokenBoundaryTrigger(token, prevLastCode, this.sentenceOnly || this.emittedFirst)) {
       return [];
     }
 
@@ -433,6 +439,7 @@ export class SpeechChunker {
 
     if (!this.emittedFirst) {
       for (const b of boundaries) {
+        if (this.sentenceOnly && b.kind !== "sentence") continue;
         if (b.rawEnd < this.firstMinChars) continue;
         const candidate = sanitizeSpeakableText(this.buffer.slice(0, b.rawEnd));
         if (countNonWhitespace(candidate) >= this.firstMinChars) {
@@ -447,15 +454,16 @@ export class SpeechChunker {
 
     let lastSentenceInWindow = -1;
     let lastClauseInWindow = -1;
+    const effectiveMinChunkChars = this.sentenceOnly ? 1 : this.minChunkChars;
     for (const b of boundaries) {
-      if (!mightExceedMax && (b.kind !== "sentence" || b.rawEnd < this.minChunkChars)) {
+      if (!mightExceedMax && (b.kind !== "sentence" || b.rawEnd < effectiveMinChunkChars)) {
         continue;
       }
       const len = sanitizeSpeakableText(this.buffer.slice(0, b.rawEnd)).length;
       if (len > this.maxChunkChars) break;
       if (b.kind === "sentence") {
         lastSentenceInWindow = b.rawEnd;
-        if (len >= this.minChunkChars) {
+        if (len >= effectiveMinChunkChars) {
           return b.rawEnd;
         }
       } else {

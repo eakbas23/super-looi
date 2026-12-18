@@ -158,6 +158,7 @@ export interface TurnExecutionHost {
   readonly setActiveTurn: (turn: ActiveTurnState | undefined) => void;
   readonly nextTurnIds: (prefix: string) => { turnId: string; responseId: string };
   readonly setPhaseSpeaking: () => void;
+  readonly onSystemUtteranceStarted?: (text: string) => void;
   readonly publish: (patch: VoiceSessionStatePatch) => void;
   readonly setTranscript: (text: string) => void;
   readonly appendTranscriptDelta: (delta: string) => string;
@@ -214,12 +215,21 @@ function createTurnTtsQueue(
     onSystemUtterance: (utteranceId, spoken) => {
       if (host.isDisposed() || host.getActiveTurn() !== turn || turn.controller.signal.aborted) return;
       host.setPhaseSpeaking();
+      host.onSystemUtteranceStarted?.(spoken);
       turn.ttsTrace?.onFirstAudio();
       turn.ledger.registerSystemUtterance(utteranceId, spoken);
     },
   });
   turn.ttsQueue = queue;
   return queue;
+}
+
+function createTurnSpeechChunker(host: TurnExecutionHost, target: ResolvedTtsTarget): SpeechChunker {
+  // Local system TTS has no AEC render reference. Complete sentences plus the
+  // session echo guard keep one spoken sentence from being cut by its own echo.
+  return host.getConfig().localLlmEngine === "qwen3b-nl" && target.channel === "system"
+    ? new SpeechChunker({ firstMinChars: 1, sentenceOnly: true })
+    : new SpeechChunker();
 }
 
 function scheduleTurnThinkingCue(host: TurnExecutionHost, turn: ActiveTurnState): void {
@@ -288,7 +298,7 @@ export async function executeVerbatimTurn(
 
   const queue = createTurnTtsQueue(host, turn, target);
   const cleaned = sanitizeSpeakableText(spokenText) || spokenText.trim();
-  const chunker = new SpeechChunker();
+  const chunker = createTurnSpeechChunker(host, target);
   const slices = [...chunker.push(cleaned), ...chunker.flush()];
   if (slices.length === 0 && cleaned) slices.push(cleaned);
 
@@ -533,7 +543,7 @@ export async function executeLlmBackedTurn(
     }
 
     const queue = createTurnTtsQueue(host, turn, target);
-    const chunker = new SpeechChunker();
+    const chunker = createTurnSpeechChunker(host, target);
     let chunkSeq = 0;
     const emitChunk = (speakable: string) => {
       if (!speakable || controller.signal.aborted || host.getActiveTurn() !== turn) return;
