@@ -249,6 +249,42 @@ fn cascaded_config_resolves_sandbox_home_paths_and_rejects_traversal() {
 
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 #[test]
+fn local_llm_model_path_resolves_sandbox_home_and_finds_existing_download() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut audio = test_audio(Arc::new(Mutex::new(AudioBuffers::default())), false);
+    audio.node_compat_files_dir = tmp.path().to_path_buf();
+    let virtual_path = "/home/voice-models/qwen3b/qwen2.5-3b-instruct-q4_k_m.gguf";
+
+    // Missing file: error names the real tried path, not just the virtual one.
+    let err = audio.resolve_local_llm_model_path(virtual_path).unwrap_err();
+    assert!(
+        err.starts_with("llm.local:ERR_LOCAL_LLM_MODEL_NOT_FOUND:"),
+        "unexpected error: {err}"
+    );
+    assert!(err.contains("home/voice-models/qwen3b"), "error: {err}");
+
+    // Existing download under the real app-data path is found as-is.
+    let real_dir = tmp.path().join("home/voice-models/qwen3b");
+    std::fs::create_dir_all(&real_dir).unwrap();
+    let real_file = real_dir.join("qwen2.5-3b-instruct-q4_k_m.gguf");
+    std::fs::write(&real_file, b"gguf").unwrap();
+    assert_eq!(
+        audio.resolve_local_llm_model_path(virtual_path).unwrap(),
+        real_file.to_string_lossy()
+    );
+
+    // Case-different filename is still found without re-downloading.
+    std::fs::rename(&real_file, real_dir.join("Qwen2.5-3B-Instruct-Q4_K_M.GGUF")).unwrap();
+    assert!(
+        audio
+            .resolve_local_llm_model_path(virtual_path)
+            .unwrap()
+            .ends_with("Qwen2.5-3B-Instruct-Q4_K_M.GGUF")
+    );
+}
+
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[test]
 fn voice_audio_model_download_bridge_inspect_cancel_and_delete() {
     let tmp = tempfile::tempdir().unwrap();
     let mut audio = test_audio(Arc::new(Mutex::new(AudioBuffers::default())), false);

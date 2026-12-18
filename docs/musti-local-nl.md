@@ -66,6 +66,16 @@ model**; dit is het bouwplan met exacte integratiepunten.
     valideert het modelbestand (stat), valt defensief terug van mmap naar
     `LLAMA_LOAD_MODE_NONE`, en geeft bij falen backend-/device-aantal,
     modelbytes, lib-dir en de llama.cpp-logtail terug in de foutmelding.
+  - **Fix2 (2026-12-18)**: backend laadt nu, maar het modelpad was het
+    virtuele sandboxpad `/home/voice-models/qwen3b/…` dat TS doorgeeft;
+    Whisper-mappen worden in de audio-bridge vertaald naar
+    `<app-data>/node-compat/files/home/…` (`resolve_model_dir`), het
+    LLM-pad werd onvertaald aan llama.cpp gegeven → errno 2.
+    `startLocalLlm` vertaalt nu via
+    `VoiceAudio::resolve_local_llm_model_path` (zelfde resolutie), met
+    stat-validatie en fallback-zoektocht (case-insensitief, `.staging`,
+    elke `.gguf`) zodat de bestaande 2,1 GB-download gevonden wordt
+    zonder herdownload.
 - Fork bestaat inmiddels: `eakbas23/super-looi`, branch `musti-local-nl`
   is gepusht (commit dd40cc8); nieuwe commits pusht de hoofdagent.
 

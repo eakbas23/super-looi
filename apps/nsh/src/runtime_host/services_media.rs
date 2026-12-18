@@ -273,8 +273,14 @@ impl MediaServices {
     fn call_audio_sync(&self, method: &str, args: &Value) -> Result<Value, String> {
         match method {
             "startLocalLlm" => {
+                // TS passes the virtual sandbox path (/home/voice-models/…);
+                // translate to the real app-data path like Whisper dirs do.
+                let model_path = self
+                    .audio
+                    .borrow()
+                    .resolve_local_llm_model_path(&str_arg(args, "modelPath")?)?;
                 crate::local_llm::global().start(
-                    str_arg(args, "modelPath")?.to_owned(),
+                    model_path,
                     str_arg(args, "prompt")?.to_owned(),
                     args["maxTokens"].as_i64().unwrap_or(96) as i32,
                     args["nCtx"].as_i64().unwrap_or(2048) as i32,

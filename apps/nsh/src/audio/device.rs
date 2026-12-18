@@ -23,6 +23,71 @@ impl VoiceAudio {
         Ok(Some(self.node_compat_files_dir.join(rel)))
     }
 
+    /// Resolve a sandbox model *file* path (e.g. the local LLM GGUF) to the
+    /// real on-device path, exactly like `resolve_model_dir` does for the
+    /// Whisper/SenseVoice directories. The TS runtime only knows the virtual
+    /// `/home/...` path; native code must never receive it untranslated.
+    /// Falls back to a case-insensitive / `.staging` / any-`.gguf` search so
+    /// an already-downloaded model is found without re-downloading.
+    pub(crate) fn resolve_local_llm_model_path(&self, raw: &str) -> Result<String, String> {
+        let resolved = self
+            .resolve_model_dir(raw)?
+            .ok_or("llm.local:ERR_LOCAL_LLM_PATH:Empty model path")?;
+        if resolved.is_file() {
+            return Ok(resolved.to_string_lossy().into_owned());
+        }
+        let parent = resolved.parent().map(Path::to_path_buf);
+        let file_name = resolved
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mut search_dirs: Vec<PathBuf> = Vec::new();
+        if let Some(parent) = &parent {
+            search_dirs.push(parent.clone());
+            if let (Some(grand), Some(name)) = (parent.parent(), parent.file_name()) {
+                search_dirs.push(grand.join(".staging").join(name));
+            }
+        }
+        let mut found_names: Vec<String> = Vec::new();
+        for dir in &search_dirs {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                continue;
+            };
+            let mut gguf_fallback: Option<PathBuf> = None;
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().into_owned();
+                found_names.push(format!("{}/{name}", dir.display()));
+                if name.eq_ignore_ascii_case(&file_name) {
+                    return Ok(path.to_string_lossy().into_owned());
+                }
+                if name.to_ascii_lowercase().ends_with(".gguf") {
+                    gguf_fallback = Some(path);
+                }
+            }
+            if let Some(path) = gguf_fallback {
+                return Ok(path.to_string_lossy().into_owned());
+            }
+        }
+        Err(format!(
+            "llm.local:ERR_LOCAL_LLM_MODEL_NOT_FOUND:model file not accessible: {} (virtual path: {raw}); searched: {}; found: {}",
+            resolved.display(),
+            search_dirs
+                .iter()
+                .map(|d| d.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", "),
+            if found_names.is_empty() {
+                "none".to_owned()
+            } else {
+                found_names.join(", ")
+            }
+        ))
+    }
+
     fn clear_streams(&mut self) {
         self.system_tts.stop();
         if let Some(mut worker) = self.kws_worker.take() {
